@@ -533,6 +533,8 @@ async function saveCurrentOffline() {
     localStorage.setItem("admusic_offline_ids", JSON.stringify([...state.offlineIds]));
     updateUtilityStates(song);
     updateOfflineCount();
+    const verEl = document.getElementById("appVersionBadge");
+  if (verEl) verEl.textContent = APP_VERSION;
     showToast("Saved offline!");
   } catch (e) {
     showToast("Offline save failed");
