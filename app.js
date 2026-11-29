@@ -8,7 +8,7 @@
 
 const APP_VERSION = "5.7.0";
 // ⚠️ Apna Google Apps Script Web App URL yahan check/update karein:
-const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbx_YOUR_DEPLOYED_WEBAPP_URL_HERE/exec";
+const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbwSr-j8h-BR8mgzU2c-9K0yuLokz7qcTAV8uxsW3ih8XLOADPCamdIg6OxIt7sNsZqQ/exec";
 
 const LANGUAGES = ["All", "Hindi", "Marathi", "Punjabi", "South", "Bengali", "English"];
 const CATEGORIES = [
