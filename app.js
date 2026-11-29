@@ -1,13 +1,14 @@
 /**
- * AD Music PWA — Complete Engine v6.1.0 (Built on v6.0.0 Base)
- * Updates:
- * 1. Radio Mode Clean Controls: Hides Boost (100-200%), Repeat, Shuffle, Download & -10s/+10s in Radio mode; keeps only Volume (0-100%) & Favorite (♥).
- * 2. Radio Favorites & Top Sorting: Liking a radio station moves it to the top of the Radio list.
+ * AD Music PWA — Complete Engine v6.1.1 (Clean Single-File Release)
+ * Updates included:
+ * 1. Always shows all 36 Radio Stations in Radio Tab (independent of Music language filter) + Liked Radio stations pinned to top.
+ * 2. Radio Mode Clean Controls: Hides Boost (100-200%), Repeat, Shuffle, Download & -10s/+10s in Radio mode; keeps only single 0-100% Volume & Favorite (♥).
  * 3. True Music-Only 10-Band Equalizer & Acoustic FX: Lowshelf/Highshelf + Peaking filters, Acoustic mode EQ curves, and Master EQ toggle with real audible impact (Music only).
+ * 4. Preserves all v6.0.0 features: Sliding-window offline cache, album Play/Download, Settings Bell + Red Dot, Info Modal, 360° Visualizer & Single-Device Auth.
  */
 
 const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbwSr-j8h-BR8mgzU2c-9K0yuLokz7qcTAV8uxsW3ih8XLOADPCamdIg6OxIt7sNsZqQ/exec";
-const APP_VERSION = "v6.1.0";
+const APP_VERSION = "v6.1.1";
 
 const LANGUAGES = ["All", "Hindi", "Marathi", "Punjabi", "English", "South", "Bengali"];
 const CATEGORIES = [
@@ -1337,7 +1338,7 @@ function setPlayingState(playing) {
   if (playing) startVisualizerLoop();
 }
 
-/* ==================== LIVE FM RADIO ENGINE (FAVORITE TOP SORT + CLEAN CONTROLS) ==================== */
+/* ==================== LIVE FM RADIO ENGINE (ALL 36 STATIONS + FAVORITE TOP SORT) ==================== */
 function setRadioStatusBadge(status, subText = "") {
   const artistEl = document.getElementById("playerArtist");
   if (!artistEl) return;
@@ -1365,20 +1366,12 @@ function syncModeSwitchUI(isRadio) {
 
 function getVisibleRadios() {
   const base = state.radios.length ? state.radios : DEFAULT_RADIOS;
-  const lang = state.selectedLang;
-  let filtered = base.filter(r => {
-    if (state.hiddenRadios.has(r.id || r.name)) return false;
-    if (lang === "All") return true;
-    const rLang = r.lang || detectLanguage(`${r.name} ${r.genre}`);
-    return rLang.toLowerCase() === lang.toLowerCase();
-  });
-  if (!filtered.length) {
-    filtered = base.filter(r => !state.hiddenRadios.has(r.id || r.name));
-  }
+  const visible = base.filter(r => !state.hiddenRadios.has(r.id || r.name));
 
+  // Liked radio stations hamesha list mein sabse upar (top par) dikhenge
   const favFirst = [];
   const rest = [];
-  filtered.forEach(r => {
+  visible.forEach(r => {
     const key = r.id || r.name;
     if (state.favoriteRadios.has(key)) favFirst.push(r);
     else rest.push(r);
@@ -1443,7 +1436,7 @@ function renderRadioList() {
   const list = getVisibleRadios();
 
   const countBadge = document.getElementById("radioCountBadge");
-  if (countBadge) countBadge.textContent = `${list.length} Stations (${state.selectedLang})`;
+  if (countBadge) countBadge.textContent = `${list.length} Stations`;
 
   box.innerHTML = "";
   list.forEach((rad, idx) => {
