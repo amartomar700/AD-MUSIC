@@ -380,13 +380,27 @@ function renderQuickFilterChips() {
   if (!chipBar) {
     chipBar = document.createElement("div");
     chipBar.id = "tracksLangChipBar";
-    chipBar.className = "ad-chip-bar";
     tracksContainer.parentElement.insertBefore(chipBar, tracksContainer);
   }
 
+  chipBar.style.cssText = `
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    min-height: 40px;
+    height: auto;
+    padding: 6px 4px 10px;
+    margin-bottom: 4px;
+    flex-shrink: 0;
+    scrollbar-width: none;
+  `;
+
   chipBar.innerHTML = LANGUAGES.map(l => `
-    <button class="ad-chip ${state.selectedLang === l ? "active" : ""}" data-lang="${l}">${l}</button>
-  `).join("") + `<button class="ad-chip" id="moreCatChipBtn" style="border-color:#a855f7; color:#e9d5ff;">⚙ ${state.selectedCategory}</button>`;
+    <button class="ad-chip ${state.selectedLang === l ? "active" : ""}" data-lang="${l}" style="flex-shrink:0; height:28px; line-height:16px;">${l}</button>
+  `).join("") + `<button class="ad-chip" id="moreCatChipBtn" style="flex-shrink:0; height:28px; line-height:16px; border-color:#a855f7; color:#e9d5ff;">⚙ ${state.selectedCategory}</button>`;
 
   chipBar.querySelectorAll("[data-lang]").forEach(btn => {
     btn.onclick = () => {
