@@ -1,14 +1,13 @@
 /**
- * AD Music PWA — Complete Engine v6.0.0 (Built on v5.1 Base + All Latest Updates)
- * Preserves: Exact 36 DEFAULT_RADIOS with radio-thumbs/rad_1..rad_36 (.webp/.png/.jpg),
- * Green/Yellow/Red Radio Lights + 6s Auto-Skip, 360° Cyan-Purple Visualizer, Server Ready Bar,
- * Language + Category Picker, Hard Audio Mutex, Resume Playback, Album Play & Download.
- * Added: Sliding-Window Offline Cache (Load Next 3 + Erase Played), Settings Bell Icon + Red Dot,
- * Clean About & Privacy Policy Modal (Maruthi Technologies), 200% Boost & Single-Device Auth.
+ * AD Music PWA — Complete Engine v6.1.0 (Built on v6.0.0 Base)
+ * Updates:
+ * 1. Radio Mode Clean Controls: Hides Boost (100-200%), Repeat, Shuffle, Download & -10s/+10s in Radio mode; keeps only Volume (0-100%) & Favorite (♥).
+ * 2. Radio Favorites & Top Sorting: Liking a radio station moves it to the top of the Radio list.
+ * 3. True Music-Only 10-Band Equalizer & Acoustic FX: Lowshelf/Highshelf + Peaking filters, Acoustic mode EQ curves, and Master EQ toggle with real audible impact (Music only).
  */
 
 const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbwSr-j8h-BR8mgzU2c-9K0yuLokz7qcTAV8uxsW3ih8XLOADPCamdIg6OxIt7sNsZqQ/exec";
-const APP_VERSION = "v6.0.0";
+const APP_VERSION = "v6.1.0";
 
 const LANGUAGES = ["All", "Hindi", "Marathi", "Punjabi", "English", "South", "Bengali"];
 const CATEGORIES = [
@@ -101,6 +100,7 @@ const state = {
   radioIndex: -1,
   radioSkipCount: 0,
   hiddenRadios: new Set(JSON.parse(localStorage.getItem("admusic_hidden_radios") || "[]")),
+  favoriteRadios: new Set(JSON.parse(localStorage.getItem("admusic_fav_radios") || "[]")),
   selectedLang: localStorage.getItem("admusic_lang") || "All",
   selectedCategory: localStorage.getItem("admusic_cat") || "All",
   serverReady: false,
@@ -114,7 +114,9 @@ const state = {
   subTab: "all",
   selectedAlbum: null,
   blobCache: new Map(),
-  silenceCounter: 0
+  silenceCounter: 0,
+  eqGains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  acousticGains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 };
 
 const audio = new Audio();
@@ -129,10 +131,25 @@ const EQ_FREQS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 const EQ_LABELS = ["31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
 const EQ_PRESETS = {
   normal: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-  dance: [5, 4, 2, 0, -1, 1, 3, 4, 4, 3],
-  folk: [3, 2, 0, 1, 2, 1, 0, 2, 3, 2],
-  hiphop: [6, 5, 3, 1, -1, -1, 1, 2, 3, 3],
-  pop: [-1, 1, 3, 4, 3, 1, -1, 1, 3, 4]
+  dance: [8, 6, 3, 0, -2, 1, 4, 6, 7, 8],
+  folk: [4, 3, 1, 2, 4, 3, 1, 3, 4, 3],
+  hiphop: [10, 8, 5, 2, -2, -1, 2, 4, 6, 6],
+  pop: [-2, 1, 4, 6, 4, 1, -1, 3, 5, 7]
+};
+
+const ACOUSTIC_PRESETS = {
+  pure: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  solid: [6, 5, 3, 1, 0, 0, 1, 2, 2, 1],
+  around: [4, 3, 0, -3, -2, 1, 4, 5, 6, 5],
+  strong: [8, 6, 4, 2, 0, 2, 4, 5, 6, 5],
+  steady: [3, 2, 1, 1, 0, 0, 1, 2, 2, 3],
+  resonant: [5, 4, 2, 0, -3, 3, 5, 4, 3, 4],
+  amiable: [2, 3, 3, 2, 1, 1, 2, 3, 2, 1],
+  tall: [-2, 0, 2, 3, 4, 4, 5, 6, 7, 7],
+  color: [4, 3, 0, 3, 4, 2, 3, 5, 4, 5],
+  crisp: [-3, -1, 0, 2, 3, 4, 6, 8, 8, 7],
+  bright: [-2, 0, 1, 2, 3, 4, 5, 7, 8, 8],
+  express: [5, 4, 2, 3, 4, 3, 4, 5, 5, 4]
 };
 
 /* ==================== INITIALIZATION ==================== */
@@ -141,7 +158,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   await syncOfflineIdsFromDB();
   initEQUI();
   injectSettingsInfoAndMsgCard();
-  ensureBoostControlsAlwaysVisible();
+  syncPlayerModeControls(false);
   bindEvents();
   injectServerReadyBar();
   setServerStatus("WAITING");
@@ -251,6 +268,44 @@ function injectGlobalFixesCSS() {
   document.head.appendChild(style);
 }
 
+/* ==================== RADIO VS MUSIC PLAYER UI VISIBILITY ==================== */
+function syncPlayerModeControls(isRadio) {
+  ["loopBtn", "shuffleBtn", "offlineBtn", "rew10Btn", "fwd10Btn"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = isRadio ? "none" : "";
+  });
+
+  const boostLine = document.getElementById("boostLine");
+  const boostSlider = document.getElementById("boostSlider");
+  if (boostLine) {
+    if (isRadio) {
+      boostLine.classList.remove("unlocked");
+      boostLine.style.display = "none";
+    } else {
+      boostLine.classList.add("unlocked");
+      boostLine.style.display = "flex";
+    }
+  }
+  if (boostSlider && !isRadio) {
+    boostSlider.disabled = false;
+    boostSlider.min = "100";
+    boostSlider.max = "200";
+  }
+
+  const favBtn = document.getElementById("favBtn");
+  if (favBtn) {
+    if (isRadio) {
+      const list = getVisibleRadios();
+      const rad = list[state.radioIndex];
+      const radKey = rad ? (rad.id || rad.name) : "";
+      favBtn.classList.toggle("active-state", Boolean(radKey && state.favoriteRadios.has(radKey)));
+    } else {
+      const song = state.songs[state.currentIndex];
+      favBtn.classList.toggle("active-state", Boolean(song && state.favorites.has(song.id)));
+    }
+  }
+}
+
 /* ==================== INDEXEDDB SLIDING-WINDOW OFFLINE CACHE ==================== */
 function openOfflineDB() {
   return new Promise((resolve, reject) => {
@@ -315,7 +370,7 @@ async function getBlobFromOfflineDB(keyId) {
 
 async function deleteFromOfflineDB(keyId, force = false) {
   if (!keyId) return;
-  if (!force && state.manualOfflineIds.has(keyId)) return; // Manual download safe rahega
+  if (!force && state.manualOfflineIds.has(keyId)) return;
   try {
     const db = await openOfflineDB();
     return new Promise(resolve => {
@@ -358,20 +413,6 @@ function saveManualOfflinePrefs() {
   try {
     localStorage.setItem("admusic_manual_offline", JSON.stringify([...state.manualOfflineIds]));
   } catch (_) {}
-}
-
-function ensureBoostControlsAlwaysVisible() {
-  const boostLine = document.getElementById("boostLine");
-  const boostSlider = document.getElementById("boostSlider");
-  if (boostLine) {
-    boostLine.classList.add("unlocked");
-    boostLine.style.display = "flex";
-  }
-  if (boostSlider) {
-    boostSlider.disabled = false;
-    boostSlider.min = "100";
-    boostSlider.max = "200";
-  }
 }
 
 /* ==================== SETTINGS: BELL ICON + RED DOT & CLEAN INFO MODAL ==================== */
@@ -708,7 +749,6 @@ function applyLanguageAndCategoryFilter(shouldPrompt = false) {
     filtered = [...state.allSongs];
   }
 
-  // Downloaded gaano ko queue me sabse upar rakhein taaki Next dabate hi 0.1s me baje
   const downloadedFirst = [];
   const onlineRest = [];
   filtered.forEach(s => {
@@ -883,6 +923,7 @@ async function restoreLastPlayedTrack() {
     state.lastSongIndex = idx;
     state.isRadioMode = false;
     syncModeSwitchUI(false);
+    syncPlayerModeControls(false);
 
     document.getElementById("playerTitle").textContent = song.title;
     document.getElementById("playerArtist").textContent = `${song.artist} • ${cleanAlbumName(song.album)}`;
@@ -905,7 +946,7 @@ async function restoreLastPlayedTrack() {
   } catch (_) {}
 }
 
-/* ==================== CORE AUDIO & LIBRARY ==================== */
+/* ==================== CORE AUDIO, REAL MUSIC EQUALIZER & LIBRARY ==================== */
 function ensureVersionDisplay() {
   let verEl = document.getElementById("appVersionBadge");
   if (!verEl) {
@@ -921,21 +962,50 @@ function ensureVersionDisplay() {
   if (verEl) verEl.textContent = APP_VERSION;
 }
 
+function applyEffectiveEqToAudio() {
+  if (!eqFilters.length) return;
+  const eqOn = document.getElementById("eqMasterToggle")?.checked ?? true;
+  const fxOn = document.getElementById("fxMasterToggle")?.checked ?? true;
+
+  eqFilters.forEach((f, i) => {
+    const baseGain = eqOn ? (state.eqGains[i] || 0) : 0;
+    const acGain = fxOn ? (state.acousticGains[i] || 0) * 0.65 : 0;
+    const totalGain = Math.max(-15, Math.min(15, baseGain + acGain));
+    if (audioCtx) {
+      f.gain.setTargetAtTime(totalGain, audioCtx.currentTime, 0.015);
+    } else {
+      f.gain.value = totalGain;
+    }
+  });
+}
+
 function initAudioGraph() {
   if (audioCtx) return;
   audioCtx = new (window.AudioContext || window.webkitAudioContext)();
   sourceNode = audioCtx.createMediaElementSource(audio);
   gainNode = audioCtx.createGain();
   compressorNode = audioCtx.createDynamicsCompressor();
+  compressorNode.threshold.value = -22;
+  compressorNode.knee.value = 18;
+  compressorNode.ratio.value = 4;
+  compressorNode.attack.value = 0.005;
+  compressorNode.release.value = 0.15;
+
   analyserNode = audioCtx.createAnalyser();
   analyserNode.fftSize = 256;
 
   let prev = sourceNode;
-  EQ_FREQS.forEach(freq => {
+  EQ_FREQS.forEach((freq, idx) => {
     const f = audioCtx.createBiquadFilter();
-    f.type = "peaking";
+    if (idx <= 1) {
+      f.type = "lowshelf";
+    } else if (idx >= EQ_FREQS.length - 2) {
+      f.type = "highshelf";
+    } else {
+      f.type = "peaking";
+      f.Q.value = 1.2;
+    }
     f.frequency.value = freq;
-    f.Q.value = 1.4;
     f.gain.value = 0;
     prev.connect(f);
     prev = f;
@@ -946,6 +1016,8 @@ function initAudioGraph() {
   compressorNode.connect(gainNode);
   gainNode.connect(analyserNode);
   analyserNode.connect(audioCtx.destination);
+
+  applyEffectiveEqToAudio();
 }
 
 function jsonpRequest(url) {
@@ -1085,7 +1157,6 @@ function saveSongsCacheSafely(songs) {
 async function resolveAudioSrc(song) {
   if (!song) return "";
 
-  // 1. Check IndexedDB permanent/sliding-window offline store
   const savedBlob = await getBlobFromOfflineDB(song.id);
   if (savedBlob) {
     state.offlineIds.add(song.id);
@@ -1095,7 +1166,6 @@ async function resolveAudioSrc(song) {
     return localUrl;
   }
 
-  // 2. Fallback check CacheStorage
   if (state.offlineIds.has(song.id) && "caches" in window) {
     const cache = await caches.open("admusic-offline-v1");
     const match = await cache.match(`/offline-track/${song.id}`);
@@ -1177,8 +1247,8 @@ async function playSongAtIndex(idx) {
   const token = ++state.playToken;
   initAudioGraph();
   if (audioCtx.state === "suspended") await audioCtx.resume();
+  applyEffectiveEqToAudio();
 
-  // Sliding Window: Pichhla suna hua auto-preloaded gaana erase karein (manual downloads safe rahenge)
   if (!state.isRadioMode && state.currentIndex >= 0 && state.currentIndex !== idx) {
     const prevSong = state.songs[state.currentIndex];
     if (prevSong && prevSong.id) {
@@ -1193,6 +1263,7 @@ async function playSongAtIndex(idx) {
   state.isRadioMode = false;
   state.radioIndex = -1;
   syncModeSwitchUI(false);
+  syncPlayerModeControls(false);
   audio.crossOrigin = "anonymous";
   state.silenceCounter = 0;
   const song = state.songs[idx];
@@ -1266,7 +1337,7 @@ function setPlayingState(playing) {
   if (playing) startVisualizerLoop();
 }
 
-/* ==================== LIVE FM RADIO ENGINE (radio-thumbs/rad_1..rad_36 + GREEN/YELLOW/RED) ==================== */
+/* ==================== LIVE FM RADIO ENGINE (FAVORITE TOP SORT + CLEAN CONTROLS) ==================== */
 function setRadioStatusBadge(status, subText = "") {
   const artistEl = document.getElementById("playerArtist");
   if (!artistEl) return;
@@ -1295,13 +1366,47 @@ function syncModeSwitchUI(isRadio) {
 function getVisibleRadios() {
   const base = state.radios.length ? state.radios : DEFAULT_RADIOS;
   const lang = state.selectedLang;
-  const filtered = base.filter(r => {
+  let filtered = base.filter(r => {
     if (state.hiddenRadios.has(r.id || r.name)) return false;
     if (lang === "All") return true;
     const rLang = r.lang || detectLanguage(`${r.name} ${r.genre}`);
     return rLang.toLowerCase() === lang.toLowerCase();
   });
-  return filtered.length ? filtered : base.filter(r => !state.hiddenRadios.has(r.id || r.name));
+  if (!filtered.length) {
+    filtered = base.filter(r => !state.hiddenRadios.has(r.id || r.name));
+  }
+
+  const favFirst = [];
+  const rest = [];
+  filtered.forEach(r => {
+    const key = r.id || r.name;
+    if (state.favoriteRadios.has(key)) favFirst.push(r);
+    else rest.push(r);
+  });
+  return [...favFirst, ...rest];
+}
+
+function toggleFavoriteRadio(radKey) {
+  if (!radKey) return;
+  const currentList = getVisibleRadios();
+  const activeRad = state.isRadioMode && state.radioIndex >= 0 ? currentList[state.radioIndex] : null;
+  const activeKey = activeRad ? (activeRad.id || activeRad.name) : "";
+
+  if (state.favoriteRadios.has(radKey)) {
+    state.favoriteRadios.delete(radKey);
+  } else {
+    state.favoriteRadios.add(radKey);
+  }
+  localStorage.setItem("admusic_fav_radios", JSON.stringify([...state.favoriteRadios]));
+
+  if (activeKey) {
+    const updatedList = getVisibleRadios();
+    const newIdx = updatedList.findIndex(r => (r.id || r.name) === activeKey);
+    if (newIdx !== -1) state.radioIndex = newIdx;
+  }
+
+  syncPlayerModeControls(state.isRadioMode);
+  renderRadioList();
 }
 
 function hideRadioStation(e, radId) {
@@ -1317,6 +1422,7 @@ function hideRadioStation(e, radId) {
       else {
         hardStopRadio();
         state.isRadioMode = false;
+        syncPlayerModeControls(false);
         setPlayingState(false);
       }
     }
@@ -1345,6 +1451,7 @@ function renderRadioList() {
 
     const isActive = state.isRadioMode && state.radioIndex === idx;
     const radKey = rad.id || rad.name;
+    const isLiked = state.favoriteRadios.has(radKey);
     const baseId = rad.id === "rad_23" ? "rad_22" : rad.id;
     const thumb = (rad.logoUrl || `radio-thumbs/${baseId}.webp`).trim();
 
@@ -1353,8 +1460,8 @@ function renderRadioList() {
     row.style.cssText = `
       display:flex; justify-content:space-between; align-items:center; gap:12px;
       padding:10px 14px; border-radius:14px; cursor:pointer;
-      background:${isActive ? "rgba(168,85,247,0.18)" : "rgba(255,255,255,0.04)"};
-      border:1px solid ${isActive ? "#a855f7" : "rgba(255,255,255,0.08)"};
+      background:${isActive ? "rgba(168,85,247,0.18)" : isLiked ? "rgba(244,63,94,0.08)" : "rgba(255,255,255,0.04)"};
+      border:1px solid ${isActive ? "#a855f7" : isLiked ? "rgba(244,63,94,0.35)" : "rgba(255,255,255,0.08)"};
     `;
 
     const thumbHTML = `<img src="${thumb}" alt="" style="width:44px; height:44px; border-radius:10px; object-fit:cover; flex-shrink:0; background:#1e293b;" onerror="if(!this.dataset.step){this.dataset.step='1';this.src='radio-thumbs/${baseId}.png';}else if(this.dataset.step==='1'){this.dataset.step='2';this.src='radio-thumbs/${baseId}.jpg';}else{this.outerHTML='<div style=\\'width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,#7c3aed,#0d9488);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;\\'>📻</div>';}" />`;
@@ -1366,11 +1473,16 @@ function renderRadioList() {
         <div class="item-sub">${rad.genre || "Live FM"}</div>
       </div>
       <div class="item-actions" style="display:flex; align-items:center; gap:6px;">
+        <button class="mini-btn fav-rad-btn" title="Like Station" style="color:${isLiked ? "#f43f5e" : "#94a3b8"};">${isLiked ? "♥" : "♡"}</button>
         <button class="mini-btn play-rad-btn" title="Play">${isActive && !radioAudio.paused ? "❚❚" : "▶"}</button>
         <button class="mini-btn hide-rad-btn" title="Hide Station" style="color:#f87171;">✕</button>
       </div>
     `;
     row.onclick = () => playRadioAtIndex(idx);
+    row.querySelector(".fav-rad-btn").onclick = e => {
+      e.stopPropagation();
+      toggleFavoriteRadio(radKey);
+    };
     row.querySelector(".hide-rad-btn").onclick = e => hideRadioStation(e, radKey);
     box.appendChild(row);
   });
@@ -1404,6 +1516,7 @@ async function playRadioAtIndex(idx, isAutoSkip = false) {
   state.currentIndex = -1;
   state.silenceCounter = 0;
   syncModeSwitchUI(true);
+  syncPlayerModeControls(true);
 
   document.getElementById("playerTitle").textContent = rad.name;
   setRadioStatusBadge("CONNECTING", rad.genre || "Radio");
@@ -1675,9 +1788,9 @@ function initEQUI() {
     `;
     col.querySelector("input").oninput = e => {
       initAudioGraph();
-      if (document.getElementById("eqMasterToggle").checked && eqFilters[idx]) {
-        eqFilters[idx].gain.value = Number(e.target.value);
-      }
+      if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+      state.eqGains[idx] = Number(e.target.value);
+      applyEffectiveEqToAudio();
     };
     grid.appendChild(col);
   });
@@ -1869,6 +1982,7 @@ function bindEvents() {
       } else {
         hardStopRadio();
         state.isRadioMode = false;
+        syncPlayerModeControls(false);
         const infoBanner = document.getElementById("radioInfoBanner");
         if (infoBanner) infoBanner.style.display = "none";
         if (state.songs.length) {
@@ -1929,18 +2043,25 @@ function bindEvents() {
   document.getElementById("fwd10Btn").onclick = () => { if (!state.isRadioMode) audio.currentTime = Math.min(audio.duration || 0, audio.currentTime + 10); };
 
   document.getElementById("shuffleBtn").onclick = () => {
+    if (state.isRadioMode) return;
     state.shuffle = !state.shuffle;
     document.getElementById("shuffleBtn").classList.toggle("active-state", state.shuffle);
   };
 
   document.getElementById("loopBtn").onclick = () => {
+    if (state.isRadioMode) return;
     state.loop = !state.loop;
     audio.loop = state.loop;
     document.getElementById("loopBtn").classList.toggle("active-state", state.loop);
   };
 
   document.getElementById("favBtn").onclick = () => {
-    if (state.isRadioMode) return;
+    if (state.isRadioMode) {
+      const list = getVisibleRadios();
+      const rad = list[state.radioIndex];
+      if (rad) toggleFavoriteRadio(rad.id || rad.name);
+      return;
+    }
     const s = state.songs[state.currentIndex];
     if (s) toggleFavorite(s.id);
   };
@@ -1948,7 +2069,7 @@ function bindEvents() {
   document.getElementById("offlineBtn").onclick = saveCurrentOffline;
 
   document.getElementById("volToggleBtn").onclick = () => {
-    ensureBoostControlsAlwaysVisible();
+    syncPlayerModeControls(state.isRadioMode);
     document.getElementById("volumeDrawer").classList.toggle("hidden");
   };
 
@@ -2010,16 +2131,34 @@ function bindEvents() {
   audio.onpause = savePlaybackState;
   audio.onended = () => { if (!state.loop && !state.isRadioMode) playNextTrack(); };
 
+  const eqMaster = document.getElementById("eqMasterToggle");
+  if (eqMaster) {
+    eqMaster.onchange = () => {
+      initAudioGraph();
+      applyEffectiveEqToAudio();
+    };
+  }
+
+  const fxMaster = document.getElementById("fxMasterToggle");
+  if (fxMaster) {
+    fxMaster.onchange = () => {
+      initAudioGraph();
+      applyEffectiveEqToAudio();
+    };
+  }
+
   document.querySelectorAll(".eq-preset-btn").forEach(btn => {
     btn.onclick = () => {
       initAudioGraph();
+      if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
       document.querySelectorAll(".eq-preset-btn").forEach(b => b.classList.remove("active"));
       btn.classList.add("active");
       const gains = EQ_PRESETS[btn.dataset.preset] || EQ_PRESETS.normal;
+      state.eqGains = [...gains];
       document.querySelectorAll("#eqBandsGrid input").forEach((inp, i) => {
         inp.value = gains[i];
-        if (eqFilters[i]) eqFilters[i].gain.value = gains[i];
       });
+      applyEffectiveEqToAudio();
     };
   });
 
@@ -2032,14 +2171,17 @@ function bindEvents() {
     initAudioGraph();
     const v = Number(e.target.value);
     document.getElementById("compVal").textContent = v;
-    compressorNode.ratio.value = Math.max(1, v);
+    compressorNode.ratio.value = Math.max(1, v * 1.5);
   };
 
   document.querySelectorAll(".ac-btn").forEach(btn => {
     btn.onclick = () => {
+      initAudioGraph();
+      if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
       document.querySelectorAll(".ac-btn").forEach(b => b.classList.remove("active"));
       btn.classList.add("active");
-      showToast("Acoustic Mode: " + btn.textContent);
+      state.acousticGains = [...(ACOUSTIC_PRESETS[btn.dataset.ac] || ACOUSTIC_PRESETS.pure)];
+      applyEffectiveEqToAudio();
     };
   });
 
