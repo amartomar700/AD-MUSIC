@@ -2468,3 +2468,126 @@ function startVisualizerLoop() {
 
   renderFrame();
 }
+/* ==================== NEON EQ SLIDER FILL + BASS & TREBLE ROTARY KNOBS ==================== */
+(function initNeonEqDashboard() {
+  state.bassDb = 0;
+  state.trebleDb = 0;
+
+  function updateRangeFill(inp) {
+    if (!inp) return;
+    const min = Number(inp.min || 0);
+    const max = Number(inp.max || 100);
+    const val = Number(inp.value || 0);
+    const pct = ((val - min) / (max - min)) * 100;
+    inp.style.setProperty("--fill", `${pct}%`);
+  }
+
+  function refreshAllEqSliderFills() {
+    document.querySelectorAll("#eqBandsGrid input[type='range'], #tempoSlider, #compSlider").forEach(updateRangeFill);
+  }
+
+  // Override applyEffectiveEqToAudio to include Bass (-10..+10 dB) & Treble (-10..+10 dB) knobs
+  const origApplyEq = applyEffectiveEqToAudio;
+  applyEffectiveEqToAudio = function () {
+    origApplyEq();
+    if (!eqFilters.length) return;
+    const eqOn = document.getElementById("eqMasterToggle")?.checked ?? true;
+    const bassBoost = eqOn ? (state.bassDb || 0) : 0;
+    const trebleBoost = eqOn ? (state.trebleDb || 0) : 0;
+
+    eqFilters.forEach((f, i) => {
+      let extra = 0;
+      if (i === 0) extra = bassBoost;
+      else if (i === 1) extra = bassBoost * 0.7;
+      else if (i === 2) extra = bassBoost * 0.3;
+      else if (i === eqFilters.length - 3) extra = trebleBoost * 0.3;
+      else if (i === eqFilters.length - 2) extra = trebleBoost * 0.7;
+      else if (i === eqFilters.length - 1) extra = trebleBoost;
+
+      const combined = Math.max(-18, Math.min(18, f.gain.value + extra));
+      if (audioCtx) f.gain.setTargetAtTime(combined, audioCtx.currentTime, 0.015);
+      else f.gain.value = combined;
+    });
+    refreshAllEqSliderFills();
+  };
+
+  function polarToCartesian(cx, cy, r, angleDeg) {
+    const rad = ((angleDeg - 90) * Math.PI) / 180;
+    return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+  }
+
+  function describeArc(cx, cy, r, startAngle, endAngle) {
+    if (Math.abs(endAngle - startAngle) < 0.5) return "";
+    const start = polarToCartesian(cx, cy, r, startAngle);
+    const end = polarToCartesian(cx, cy, r, endAngle);
+    const largeArc = Math.abs(endAngle - startAngle) > 180 ? 1 : 0;
+    const sweep = endAngle > startAngle ? 1 : 0;
+    return `M ${start.x} ${start.y} A ${r} ${r} 0 ${largeArc} ${sweep} ${end.x} ${end.y}`;
+  }
+
+  function setupRotaryKnob(unitId, dotId, arcId, valId, onChangeDb) {
+    const unit = document.getElementById(unitId);
+    const dot = document.getElementById(dotId);
+    const arc = document.getElementById(arcId);
+    const valEl = document.getElementById(valId);
+    if (!unit || !dot || !arc) return;
+
+    let currentDb = 0;
+    function renderKnob(db) {
+      currentDb = Math.max(-10, Math.min(10, Math.round(db)));
+      const deg = (currentDb / 10) * 135; // -135 deg to +135 deg
+      dot.style.transform = `translateX(-50%) rotate(${deg}deg)`;
+      arc.setAttribute("d", describeArc(70, 70, 56, -135, deg));
+      if (valEl) valEl.textContent = `${currentDb > 0 ? "+" : ""}${currentDb} dB`;
+      onChangeDb(currentDb);
+    }
+
+    renderKnob(0);
+
+    let dragging = false;
+    function handlePointer(clientX, clientY) {
+      const rect = unit.querySelector(".eq-knob-ring-wrap").getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      let angle = (Math.atan2(clientY - cy, clientX - cx) * 180) / Math.PI + 90;
+      if (angle > 180) angle -= 360;
+      angle = Math.max(-135, Math.min(135, angle));
+      renderKnob((angle / 135) * 10);
+    }
+
+    unit.addEventListener("pointerdown", e => {
+      dragging = true;
+      unit.setPointerCapture(e.pointerId);
+      handlePointer(e.clientX, e.clientY);
+    });
+    unit.addEventListener("pointermove", e => {
+      if (dragging) handlePointer(e.clientX, e.clientY);
+    });
+    unit.addEventListener("pointerup", () => { dragging = false; });
+    unit.addEventListener("pointercancel", () => { dragging = false; });
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    refreshAllEqSliderFills();
+    document.querySelectorAll("#eqBandsGrid input[type='range'], #tempoSlider, #compSlider").forEach(inp => {
+      inp.addEventListener("input", () => updateRangeFill(inp));
+    });
+    document.querySelectorAll(".eq-preset-btn").forEach(btn => {
+      btn.addEventListener("click", () => setTimeout(refreshAllEqSliderFills, 10));
+    });
+
+    setupRotaryKnob("bassKnobUnit", "bassDot", "bassArcPath", "bassDbVal", db => {
+      initAudioGraph();
+      if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+      state.bassDb = db;
+      applyEffectiveEqToAudio();
+    });
+
+    setupRotaryKnob("trebleKnobUnit", "trebleDot", "trebleArcPath", "trebleDbVal", db => {
+      initAudioGraph();
+      if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+      state.trebleDb = db;
+      applyEffectiveEqToAudio();
+    });
+  });
+})();
