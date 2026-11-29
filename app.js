@@ -1,11 +1,11 @@
 /**
- * AD Music PWA — Clean Modular Engine (v4.8 + 36 FM Stations + Local Thumbnails + Auto-Skip + Info Banner)
+ * AD Music PWA — Clean Modular Engine (v4.9 + 36 FM Stations + Root Multi-Format Thumbnails + Auto-Skip + Info Banner)
  * Features: .webm + .webp fast rendering, 100-200% Auto-Unlock Boost, RAM Preload (Next 2),
  * Smart 2s Silence Auto-Skip, 10-Band Web Audio EQ, Quota-Safe LocalStorage, Admin Controls, Live FM Radio
  */
 
 const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbwSr-j8h-BR8mgzU2c-9K0yuLokz7qcTAV8uxsW3ih8XLOADPCamdIg6OxIt7sNsZqQ/exec";
-const APP_VERSION = "v4.8 (36 FM + Auto-Skip)";
+const APP_VERSION = "v4.9 (36 FM + Multi-Thumb)";
 
 const DEFAULT_RADIOS = [
   { id: "rad_1", name: "Radio City Hindi", genre: "Bollywood • 96 Kbps", streamUrl: "https://stream.zeno.fm/9phrkb1e3v8uv", info: "Rag Rag Mein Daude City • Mumbai (Est. 2001) • Non-stop Bollywood & RJ shows.", active: true },
@@ -331,19 +331,18 @@ function updateCoverDisplay(song) {
   fb.textContent = (song.title || "AD").slice(0, 2).toUpperCase();
 
   if (song.coverUrl) {
+    const fallbacks = [...(song.fallbackList || [])];
     img.style.display = "block";
     fb.style.display = "none";
     img.src = song.coverUrl;
     img.onerror = () => {
-      if (song.fallbackUrl && !img.dataset.triedFallback) {
-        img.dataset.triedFallback = "1";
-        img.src = song.fallbackUrl;
+      if (fallbacks.length > 0) {
+        img.src = fallbacks.shift();
         return;
       }
       img.style.display = "none";
       fb.style.display = "flex";
     };
-    delete img.dataset.triedFallback;
   } else {
     img.style.display = "none";
     fb.style.display = "flex";
@@ -357,7 +356,7 @@ function setPlayingState(playing) {
   renderRadioList();
 }
 
-/* ==================== LIVE FM RADIO ENGINE, AUTO-SKIP & THUMBNAILS ==================== */
+/* ==================== LIVE FM RADIO ENGINE, AUTO-SKIP & MULTI-FORMAT THUMBNAILS ==================== */
 function syncModeSwitchUI(isRadio) {
   const toggle = document.getElementById("modeReactorToggle");
   const lblMusic = document.getElementById("modeLblMusic");
@@ -384,8 +383,8 @@ function renderRadioList() {
     if (q && !rad.name.toLowerCase().includes(q) && !(rad.genre || "").toLowerCase().includes(q) && !(rad.info || "").toLowerCase().includes(q)) return;
 
     const isActive = state.isRadioMode && state.radioIndex === idx;
-    const thumb = (rad.logoUrl || `radios/${rad.id}.webp`).trim();
-    const pngFallback = `radios/${rad.id}.png`;
+    const baseId = rad.id === "rad_23" ? "rad_22" : rad.id;
+    const thumb = (rad.logoUrl || `${baseId}.webp`).trim();
 
     const row = document.createElement("div");
     row.className = "track-item" + (isActive ? " now-active" : "");
@@ -396,7 +395,7 @@ function renderRadioList() {
       border:1px solid ${isActive ? "#a855f7" : "rgba(255,255,255,0.08)"};
     `;
 
-    const thumbHTML = `<img src="${thumb}" alt="" style="width:44px; height:44px; border-radius:10px; object-fit:cover; flex-shrink:0; background:#1e293b;" onerror="if(!this.dataset.triedPng){this.dataset.triedPng='1';this.src='${pngFallback}';}else{this.outerHTML='<div style=\\'width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,#7c3aed,#0d9488);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;\\'>📻</div>';}" />`;
+    const thumbHTML = `<img src="${thumb}" alt="" style="width:44px; height:44px; border-radius:10px; object-fit:cover; flex-shrink:0; background:#1e293b;" onerror="if(!this.dataset.step){this.dataset.step='1';this.src='${baseId}.png';}else if(this.dataset.step==='1'){this.dataset.step='2';this.src='${baseId}.jpg';}else{this.outerHTML='<div style=\\'width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,#7c3aed,#0d9488);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;\\'>📻</div>';}" />`;
 
     row.innerHTML = `
       ${thumbHTML}
@@ -437,7 +436,6 @@ async function playRadioAtIndex(idx, isAutoSkip = false) {
   document.getElementById("playerTitle").textContent = rad.name;
   document.getElementById("playerArtist").textContent = `🟡 CONNECTING • ${rad.genre || "Radio"}`;
 
-  // Show short station bio/info on main Player screen
   let infoBanner = document.getElementById("radioInfoBanner");
   if (!infoBanner) {
     infoBanner = document.createElement("div");
@@ -453,10 +451,11 @@ async function playRadioAtIndex(idx, isAutoSkip = false) {
   infoBanner.textContent = rad.info || `${rad.genre || "Live FM"} • Streaming Live`;
   infoBanner.style.display = "block";
 
+  const baseId = rad.id === "rad_23" ? "rad_22" : rad.id;
   updateCoverDisplay({
     title: rad.name,
-    coverUrl: rad.logoUrl || `radios/${rad.id}.webp`,
-    fallbackUrl: `radios/${rad.id}.png`
+    coverUrl: rad.logoUrl || `${baseId}.webp`,
+    fallbackList: [`${baseId}.png`, `${baseId}.jpg`]
   });
 
   const volSlider = document.getElementById("volSlider");
@@ -467,7 +466,6 @@ async function playRadioAtIndex(idx, isAutoSkip = false) {
   renderRadioList();
   switchTab("playerTab");
 
-  // 6-second timeout auto-skip if stream hangs
   window._radioLoadTimer = setTimeout(() => {
     if (state.isRadioMode && state.radioIndex === safeIdx && radioAudio.paused) {
       triggerNextRadioAutoSkip(rad.name, safeIdx);
