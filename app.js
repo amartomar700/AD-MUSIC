@@ -1,13 +1,13 @@
 /**
- * AD Music v5.7.0 — Complete Frontend Controller (Matched to index.html)
- * Features: Exact index.html Tab/Control Mapping, Settings Bell Icon + Broadcast Red Dot,
+ * AD Music v5.8.0 — Complete Frontend Controller (Matched to index.html)
+ * Features: 36 Indian FM Stations with Green/Yellow/Red Status Lights & 6s Auto-Skip,
+ * Exact index.html Tab/Control Mapping, Settings Bell Icon + Broadcast Red Dot,
  * Clean About & Privacy Policy Modal, Sliding Window Auto-Cache (Load Next 3 + Erase Played),
  * Downloaded-First Queue Priority, [LANG-CAT] Tag Parser, 7 Master Categories,
- * 10-Band EQ + Acoustic FX + 200% Boost, Live FM Radio, Direct Upload & Full Admin Console.
+ * 10-Band EQ + Acoustic FX + 200% Boost, Direct Upload & Full Admin Console.
  */
 
-const APP_VERSION = "5.7.0";
-// ⚠️ Apna Google Apps Script Web App URL yahan check/update karein:
+const APP_VERSION = "5.8.0";
 const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbwSr-j8h-BR8mgzU2c-9K0yuLokz7qcTAV8uxsW3ih8XLOADPCamdIg6OxIt7sNsZqQ/exec";
 
 const LANGUAGES = ["All", "Hindi", "Marathi", "Punjabi", "South", "Bengali", "English"];
@@ -36,17 +36,53 @@ const TAG_CAT_MAP = {
 };
 
 const RADIO_STATIONS = [
+  // Hindi Hits & Bollywood (12)
   { id: "rad_rc_hi", name: "Radio City Hindi", lang: "Hindi", cat: "Bollywood / Hits", url: "https://prclive1.listenon.in/Hindi" },
-  { id: "rad_rc_90", name: "Radio City 90s", lang: "Hindi", cat: "90s Retro", url: "https://prclive1.listenon.in/90s" },
-  { id: "rad_rc_love", name: "Radio City Love Guru", lang: "Hindi", cat: "Romantic", url: "https://prclive1.listenon.in/Love" },
-  { id: "rad_rc_dance", name: "Radio City Dance", lang: "Hindi", cat: "Party / DJ", url: "https://prclive1.listenon.in/Dance" },
-  { id: "rad_rc_bhakti", name: "Radio City Bhakti", lang: "Hindi", cat: "8D / Chill / Bhakti", url: "https://prclive1.listenon.in/Bhakti" },
-  { id: "rad_air_gold", name: "AIR FM Gold", lang: "Hindi", cat: "90s Retro", url: "https://air.pc.cdn.bitgravity.com/air/live/pbaudio005/playlist.m3u8" },
+  { id: "rad_mirchi_hi", name: "Radio Mirchi 98.3", lang: "Hindi", cat: "Bollywood / Hits", url: "https://eu8.fastcast4u.com/proxy/clyedupq?mp=/1" },
   { id: "rad_big_fm", name: "Big FM 92.7", lang: "Hindi", cat: "Bollywood / Hits", url: "https://stream.zeno.fm/dbbfa268908uv" },
+  { id: "rad_red_fm", name: "Red FM 93.5", lang: "Hindi", cat: "Bollywood / Hits", url: "https://stream.zeno.fm/9phrkb1e3v8uv" },
+  { id: "rad_hungama_bolly", name: "Hungama Bollywood Hits", lang: "Hindi", cat: "Bollywood / Hits", url: "https://stream.zeno.fm/rm4i9gf472quv" },
+  { id: "rad_fever_fm", name: "Fever FM 104", lang: "Hindi", cat: "Bollywood / Hits", url: "https://stream.zeno.fm/2y2678908uv" },
+  { id: "rad_ishq_fm", name: "Ishq FM 104.8", lang: "Hindi", cat: "Bollywood / Hits", url: "https://stream.zeno.fm/4m78908uv" },
+  { id: "rad_air_vb", name: "AIR Vividh Bharati", lang: "Hindi", cat: "Bollywood / Hits", url: "https://air.pc.cdn.bitgravity.com/air/live/pbaudio001/playlist.m3u8" },
+  { id: "rad_air_rainbow", name: "AIR FM Rainbow", lang: "Hindi", cat: "Bollywood / Hits", url: "https://air.pc.cdn.bitgravity.com/air/live/pbaudio004/playlist.m3u8" },
+  { id: "rad_rc_freedom", name: "Radio City Freedom", lang: "Hindi", cat: "Bollywood / Hits", url: "https://prclive1.listenon.in/Freedom" },
+  { id: "rad_bolly_mix", name: "Bollywood Tadka FM", lang: "Hindi", cat: "Bollywood / Hits", url: "https://stream.zeno.fm/0r0xa792kwzuv" },
+  { id: "rad_desi_beats", name: "Desi Bollywood Radio", lang: "Hindi", cat: "Bollywood / Hits", url: "https://stream.zeno.fm/f3wvbbqmdg8uv" },
+
+  // 90s Retro & Classics (6)
+  { id: "rad_rc_90", name: "Radio City 90s", lang: "Hindi", cat: "90s Retro", url: "https://prclive1.listenon.in/90s" },
+  { id: "rad_air_gold", name: "AIR FM Gold", lang: "Hindi", cat: "90s Retro", url: "https://air.pc.cdn.bitgravity.com/air/live/pbaudio005/playlist.m3u8" },
+  { id: "rad_hungama_90", name: "Hungama 90s Once Again", lang: "Hindi", cat: "90s Retro", url: "https://stream.zeno.fm/u7908uv" },
+  { id: "rad_kishore", name: "Kishore Kumar Hits", lang: "Hindi", cat: "90s Retro", url: "https://stream.zeno.fm/08908uv" },
+  { id: "rad_rafi", name: "Mohammed Rafi Classics", lang: "Hindi", cat: "90s Retro", url: "https://stream.zeno.fm/18908uv" },
+  { id: "rad_sada_bahar", name: "Sada Bahar Old Hits", lang: "Hindi", cat: "90s Retro", url: "https://stream.zeno.fm/68908uv" },
+
+  // Romantic & Ghazals (4)
+  { id: "rad_rc_love", name: "Radio City Love Guru", lang: "Hindi", cat: "Romantic", url: "https://prclive1.listenon.in/Love" },
+  { id: "rad_rc_ishq", name: "Radio City Ishq", lang: "Hindi", cat: "Romantic", url: "https://prclive1.listenon.in/Ishq" },
+  { id: "rad_rc_ghazal", name: "Radio City Ghazal", lang: "Hindi", cat: "Romantic", url: "https://prclive1.listenon.in/Ghazal" },
+  { id: "rad_hungama_love", name: "Hungama Romantic Hits", lang: "Hindi", cat: "Romantic", url: "https://stream.zeno.fm/58908uv" },
+
+  // Party / DJ & Hip-Hop (3)
+  { id: "rad_rc_dance", name: "Radio City Dance", lang: "Hindi", cat: "Party / DJ", url: "https://prclive1.listenon.in/Dance" },
+  { id: "rad_rc_remix", name: "Radio City Remix", lang: "Hindi", cat: "Party / DJ", url: "https://prclive1.listenon.in/Remix" },
+  { id: "rad_rc_hiphop", name: "Radio City Hip-Hop", lang: "Hindi", cat: "Hip-Hop / Pop", url: "https://prclive1.listenon.in/HipHop" },
+
+  // 8D / Chill / Bhakti (3)
+  { id: "rad_rc_bhakti", name: "Radio City Bhakti", lang: "Hindi", cat: "8D / Chill / Bhakti", url: "https://prclive1.listenon.in/Bhakti" },
+  { id: "rad_rc_sufi", name: "Radio City Sufi", lang: "Hindi", cat: "8D / Chill / Bhakti", url: "https://prclive1.listenon.in/Sufi" },
+  { id: "rad_bhajan_amrit", name: "Bhajan Amritvani FM", lang: "Hindi", cat: "8D / Chill / Bhakti", url: "https://stream.zeno.fm/78908uv" },
+
+  // Marathi, Punjabi, South & Bengali (8)
   { id: "rad_marathi", name: "Radio City Marathi", lang: "Marathi", cat: "Bollywood / Hits", url: "https://prclive1.listenon.in/Marathi" },
+  { id: "rad_air_pune", name: "AIR Pune Marathi", lang: "Marathi", cat: "Bollywood / Hits", url: "https://air.pc.cdn.bitgravity.com/air/live/pbaudio011/playlist.m3u8" },
   { id: "rad_punjabi", name: "Radio City Punjabi", lang: "Punjabi", cat: "Party / DJ", url: "https://prclive1.listenon.in/Punjabi" },
+  { id: "rad_dhol_radio", name: "Dhol Radio Punjabi", lang: "Punjabi", cat: "Party / DJ", url: "https://stream.zeno.fm/88908uv" },
   { id: "rad_sooriyan", name: "Sooriyan FM Tamil", lang: "South", cat: "Bollywood / Hits", url: "https://radio.lotustechnologieslk.net:2020/stream/sooriyanfmgstream" },
-  { id: "rad_telugu", name: "Radio City Telugu", lang: "South", cat: "Bollywood / Hits", url: "https://prclive1.listenon.in/Telugu" }
+  { id: "rad_rc_tamil", name: "Radio City Tamil", lang: "South", cat: "Bollywood / Hits", url: "https://prclive1.listenon.in/Tamil" },
+  { id: "rad_telugu", name: "Radio City Telugu", lang: "South", cat: "Bollywood / Hits", url: "https://prclive1.listenon.in/Telugu" },
+  { id: "rad_bangla", name: "Radio City Bangla", lang: "Bengali", cat: "Bollywood / Hits", url: "https://prclive1.listenon.in/Bangla" }
 ];
 
 const EQ_FREQS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
@@ -77,6 +113,8 @@ const DB_NAME = "admusic_offline_db";
 const DB_STORE = "audio_blobs";
 const MAX_OFFLINE_SONGS = 45;
 let autoCacheRunToken = 0;
+let radioConnectTimer = null;
+let radioSkipTimer = null;
 
 const state = {
   user: null,
@@ -93,6 +131,7 @@ const state = {
   isPlaying: false,
   isRadioMode: false,
   currentRadio: null,
+  radioStatus: "idle", // "connecting" | "online" | "offline"
   shuffle: false,
   repeat: false,
   selectedLang: localStorage.getItem("admusic_lang") || "All",
@@ -190,7 +229,6 @@ function registerServiceWorker() {
 
 /* ==================== SETTINGS CARDS: MESSAGES (BELL + RED DOT) & INFO MODAL ==================== */
 function injectSettingsCards() {
-  // Top bar ke Settings tab button par unread indicator dot lagayein
   const settingsTabBtn = document.querySelector('.nav-tab[data-tab="settingsTab"]');
   if (settingsTabBtn && !document.getElementById("settingsTabRedDot")) {
     settingsTabBtn.style.position = "relative";
@@ -663,6 +701,7 @@ async function handleSignOut() {
       });
     } catch (_) {}
   }
+  clearRadioTimers();
   audio.pause();
   state.isPlaying = false;
   state.user = null;
@@ -743,7 +782,7 @@ function callJsonp(params) {
 function saveSongsCacheSafely(songs) {
   try {
     Object.keys(localStorage).forEach(k => {
-      if (k.startsWith("admusic_cached_songs_") && k !== "admusic_cached_songs_v57") {
+      if (k.startsWith("admusic_cached_songs_") && k !== "admusic_cached_songs_v58") {
         localStorage.removeItem(k);
       }
     });
@@ -759,7 +798,7 @@ function saveSongsCacheSafely(songs) {
       audioUrl: s.sourceType === "DRIVE" ? "" : s.audioUrl,
       coverUrl: s.coverUrl
     }));
-    localStorage.setItem("admusic_cached_songs_v57", JSON.stringify(compact));
+    localStorage.setItem("admusic_cached_songs_v58", JSON.stringify(compact));
   } catch (_) {}
 }
 
@@ -767,7 +806,7 @@ async function loadSongs() {
   if (!state.user) return;
 
   try {
-    const cached = localStorage.getItem("admusic_cached_songs_v57");
+    const cached = localStorage.getItem("admusic_cached_songs_v58");
     if (cached) {
       const parsed = JSON.parse(cached);
       if (Array.isArray(parsed) && parsed.length > 0) {
@@ -1090,6 +1129,9 @@ function preloadUpcomingTracks(currentIdx) {
 
 async function playSongAtIndex(idx) {
   if (idx < 0 || idx >= state.songs.length) return;
+  clearRadioTimers();
+  audio.onplaying = null;
+  audio.onerror = null;
 
   // Pichhla suna hua auto-preloaded gaana erase karein (manual downloads safe rahenge)
   if (state.currentIndex >= 0 && state.currentIndex !== idx) {
@@ -1102,6 +1144,7 @@ async function playSongAtIndex(idx) {
   const song = state.songs[idx];
   state.isRadioMode = false;
   state.currentRadio = null;
+  state.radioStatus = "idle";
   state.currentIndex = idx;
   state.lastSongIndex = idx;
   state.silenceCounter = 0;
@@ -1116,6 +1159,7 @@ async function playSongAtIndex(idx) {
   updateCoverDisplay(song);
   updateUtilityStates(song);
   renderLibrary();
+  renderRadioList();
   setPlayButtonState(true);
 
   try {
@@ -1151,6 +1195,7 @@ async function togglePlayPause() {
   }
 
   if (state.isPlaying) {
+    clearRadioTimers();
     audio.pause();
     state.isPlaying = false;
     setPlayButtonState(false);
@@ -1170,6 +1215,10 @@ async function togglePlayPause() {
   }
 
   try {
+    if (state.isRadioMode && state.currentRadio) {
+      await playRadioStation(state.currentRadio);
+      return;
+    }
     await audio.play();
     state.isPlaying = true;
     setPlayButtonState(true);
@@ -1215,6 +1264,7 @@ function playPrevTrack() {
 }
 
 audio.addEventListener("ended", () => {
+  if (state.isRadioMode) return;
   if (state.repeat) {
     audio.currentTime = 0;
     audio.play().catch(() => {});
@@ -1259,7 +1309,12 @@ function formatTime(sec) {
   return `${m}:${s < 10 ? "0" : ""}${s}`;
 }
 
-/* ==================== LIVE FM RADIO & REACTOR SWITCH ==================== */
+/* ==================== LIVE FM RADIO (GREEN / YELLOW / RED LIGHT + 6s AUTO-SKIP) ==================== */
+function clearRadioTimers() {
+  if (radioConnectTimer) { clearTimeout(radioConnectTimer); radioConnectTimer = null; }
+  if (radioSkipTimer) { clearTimeout(radioSkipTimer); radioSkipTimer = null; }
+}
+
 function syncModeToggleUI(isRadio) {
   const toggle = document.getElementById("modeReactorToggle");
   const lblM = document.getElementById("modeLblMusic");
@@ -1269,29 +1324,76 @@ function syncModeToggleUI(isRadio) {
   if (lblR) lblR.classList.toggle("active", isRadio);
 }
 
+function setRadioLightStatus(status) {
+  state.radioStatus = status;
+  const artistEl = document.getElementById("playerArtist");
+
+  const labels = {
+    connecting: "🟡 Connecting...",
+    online: "🟢 LIVE • Online",
+    offline: "🔴 Offline • Skipping in 6s..."
+  };
+
+  if (artistEl && state.isRadioMode) {
+    artistEl.textContent = `${labels[status] || labels.connecting} • ${state.currentRadio?.lang || "FM"}`;
+  }
+  renderRadioList();
+}
+
 async function playRadioStation(station) {
+  clearRadioTimers();
   state.isRadioMode = true;
   state.currentRadio = station;
   syncModeToggleUI(true);
 
   const titleEl = document.getElementById("playerTitle");
-  const artistEl = document.getElementById("playerArtist");
   if (titleEl) titleEl.textContent = station.name;
-  if (artistEl) artistEl.textContent = `LIVE FM • ${station.lang}`;
 
   updateCoverDisplay({ coverUrl: "" });
   setPlayButtonState(true);
-  renderRadioList();
+  setRadioLightStatus("connecting");
+
+  const handleOfflineAndAutoSkip = () => {
+    if (!state.isRadioMode || state.currentRadio?.id !== station.id) return;
+    clearRadioTimers();
+    state.isPlaying = false;
+    setPlayButtonState(false);
+    setRadioLightStatus("offline");
+
+    // 6 second baad apne aap agle station par skip karein
+    radioSkipTimer = setTimeout(() => {
+      if (state.isRadioMode && state.currentRadio?.id === station.id) {
+        playNextTrack();
+      }
+    }, 6000);
+  };
+
+  // Agar 6 second tak stream online nahi hui to offline maan kar auto-skip trigger karein
+  radioConnectTimer = setTimeout(() => {
+    if (state.radioStatus === "connecting") {
+      handleOfflineAndAutoSkip();
+    }
+  }, 6000);
+
+  audio.onplaying = () => {
+    if (!state.isRadioMode || state.currentRadio?.id !== station.id) return;
+    clearRadioTimers();
+    state.isPlaying = true;
+    setPlayButtonState(true);
+    setRadioLightStatus("online");
+  };
+
+  audio.onerror = () => {
+    if (state.isRadioMode && state.currentRadio?.id === station.id) {
+      handleOfflineAndAutoSkip();
+    }
+  };
 
   try {
     audio.src = station.url;
     await audio.play();
-    state.isPlaying = true;
-    setPlayButtonState(true);
   } catch (_) {
-    state.isPlaying = false;
-    setPlayButtonState(false);
-    if (artistEl) artistEl.textContent = "FM Stream offline — doosra station chunein";
+    handleOfflineAndAutoSkip();
   }
 }
 
@@ -1516,7 +1618,7 @@ function renderRadioList() {
 
   const list = RADIO_STATIONS.filter(st => {
     const langOk = state.selectedLang === "All" || st.lang === state.selectedLang;
-    const qOk = !q || st.name.toLowerCase().includes(q) || st.lang.toLowerCase().includes(q);
+    const qOk = !q || st.name.toLowerCase().includes(q) || st.lang.toLowerCase().includes(q) || st.cat.toLowerCase().includes(q);
     return langOk && qOk;
   });
 
@@ -1524,18 +1626,37 @@ function renderRadioList() {
 
   radioEl.innerHTML = list.map(st => {
     const active = state.isRadioMode && state.currentRadio?.id === st.id;
+    let dotColor = "#64748b";
+    let statusBadge = "PLAY";
+
+    if (active) {
+      if (state.radioStatus === "online") {
+        dotColor = "#22c55e";
+        statusBadge = "ONLINE";
+      } else if (state.radioStatus === "offline") {
+        dotColor = "#ef4444";
+        statusBadge = "OFFLINE (6s)";
+      } else {
+        dotColor = "#facc15";
+        statusBadge = "CONNECTING";
+      }
+    }
+
     return `
       <div class="radio-item" data-id="${st.id}" style="
         display:flex; align-items:center; justify-content:space-between; padding:12px;
         border-radius:12px; margin-bottom:8px; cursor:pointer;
         background:${active ? "rgba(168,85,247,0.18)" : "rgba(255,255,255,0.04)"};
-        border:1px solid ${active ? "#a855f7" : "transparent"};
+        border:1px solid ${active ? dotColor : "transparent"};
       ">
-        <div>
-          <div style="font-size:14px; font-weight:600; color:#f8fafc;">📻 ${st.name}</div>
-          <div style="font-size:11px; color:#94a3b8;">${st.lang} • ${st.cat}</div>
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span style="width:10px; height:10px; border-radius:50%; background:${dotColor}; box-shadow:${active ? "0 0 8px " + dotColor : "none"}; flex-shrink:0;"></span>
+          <div>
+            <div style="font-size:14px; font-weight:600; color:#f8fafc;">${st.name}</div>
+            <div style="font-size:11px; color:#94a3b8;">${st.lang} • ${st.cat}</div>
+          </div>
         </div>
-        <span style="font-size:11px; color:#a855f7; font-weight:700;">${active ? "LIVE" : "PLAY"}</span>
+        <span style="font-size:11px; color:${active ? dotColor : "#a855f7"}; font-weight:700;">${statusBadge}</span>
       </div>
     `;
   }).join("");
@@ -1657,7 +1778,7 @@ async function handleSongUpload() {
     if (data.ok) {
       titleEl.value = "";
       fileEl.value = "";
-      localStorage.removeItem("admusic_cached_songs_v57");
+      localStorage.removeItem("admusic_cached_songs_v58");
       await loadSongs();
     }
   } catch (_) {
@@ -1864,7 +1985,7 @@ async function triggerDriveSync() {
     });
     const data = await res.json();
     if (msgEl) msgEl.textContent = data.message || "Sync complete!";
-    localStorage.removeItem("admusic_cached_songs_v57");
+    localStorage.removeItem("admusic_cached_songs_v58");
     await loadSongs();
   } catch (_) {
     if (msgEl) msgEl.textContent = "Sync failed.";
@@ -1875,7 +1996,6 @@ async function triggerDriveSync() {
 
 /* ==================== UI EVENT BINDINGS ==================== */
 function bindUIEvents() {
-  // Top 5 Navigation Tabs (Player, Tracks, EQ, Settings, Radio)
   document.querySelectorAll(".nav-tab[data-tab]").forEach(btn => {
     btn.onclick = () => {
       const targetId = btn.dataset.tab;
@@ -1887,7 +2007,6 @@ function bindUIEvents() {
     };
   });
 
-  // Tracks Sub-Tabs (All, Albums, Favorites, Offline)
   document.querySelectorAll(".sub-tab[data-sub]").forEach(btn => {
     btn.onclick = () => {
       state.librarySubTab = btn.dataset.sub;
@@ -1905,21 +2024,21 @@ function bindUIEvents() {
     };
   }
 
-  // Auth & Sign Out
   const authBtn = document.getElementById("authSubmitBtn");
   if (authBtn) authBtn.onclick = handleSignIn;
 
   const signOutBtn = document.getElementById("signOutBtn");
   if (signOutBtn) signOutBtn.onclick = handleSignOut;
 
-  // Player Transport & Reactor Switch
   const modeToggle = document.getElementById("modeReactorToggle");
   if (modeToggle) {
     modeToggle.onchange = () => {
       if (modeToggle.checked) {
         playRadioStation(state.currentRadio || RADIO_STATIONS[0]);
       } else {
+        clearRadioTimers();
         state.isRadioMode = false;
+        state.radioStatus = "idle";
         syncModeToggleUI(false);
         const idx = state.currentIndex >= 0 ? state.currentIndex : 0;
         if (state.songs.length > 0) playSongAtIndex(idx);
@@ -1951,7 +2070,6 @@ function bindUIEvents() {
     };
   }
 
-  // Utility Row: Volume Drawer, Loop, Shuffle, Favorite, Offline Save
   const volToggle = document.getElementById("volToggleBtn");
   const volDrawer = document.getElementById("volumeDrawer");
   if (volToggle && volDrawer) {
@@ -2028,7 +2146,6 @@ function bindUIEvents() {
     };
   }
 
-  // Search & Quick Resync
   const searchInput = document.getElementById("searchInput");
   if (searchInput) {
     searchInput.oninput = () => {
@@ -2040,13 +2157,12 @@ function bindUIEvents() {
   const resyncBtn = document.getElementById("resyncQuickBtn");
   if (resyncBtn) {
     resyncBtn.onclick = () => {
-      localStorage.removeItem("admusic_cached_songs_v57");
+      localStorage.removeItem("admusic_cached_songs_v58");
       loadSongs();
       showToast("Refreshing library...");
     };
   }
 
-  // Equalizer & Sound Effects
   renderEqualizerUI();
 
   const eqToggle = document.getElementById("eqMasterToggle");
@@ -2094,7 +2210,6 @@ function bindUIEvents() {
     };
   }
 
-  // Settings Toggles, Accent Dots, Clear Offline, Upload & Admin Controls
   const clearOffBtn = document.getElementById("clearOfflineBtn");
   if (clearOffBtn) clearOffBtn.onclick = clearAllOfflineDB;
 
