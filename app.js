@@ -5,6 +5,11 @@
  */
 
 const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbwSr-j8h-BR8mgzU2c-9K0yuLokz7qcTAV8uxsW3ih8XLOADPCamdIg6OxIt7sNsZqQ/exec";
+// Is existing line ke THEEK NEECHE paste karein:
+const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbwSr-j8h-BR8mgzU2c-9K0yuLokz7qcTAV8uxsW3ih8XLOADPCamdIg6OxIt7sNsZqQ/exec";
+
+// NAYA CODE:
+const APP_VERSION = "v4.6 (26 FM + Reactor)";
 
 const DEFAULT_RADIOS = [
   { id: "rad_1", name: "Radio City Hindi", genre: "Bollywood Hindi", streamUrl: "https://stream.zeno.fm/9phrkb1e3v8uv", active: true },
