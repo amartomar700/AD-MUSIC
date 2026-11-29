@@ -1,12 +1,12 @@
 /**
- * AD Music v5.6.0 — Complete Frontend Controller (app.js)
- * Features: Admin Broadcast Message with Unread Red Dot, Clean About & Privacy Policy Modal,
- * Sliding Window Auto-Cache (Auto-Load Next 3 + Auto-Erase Played), Manual Offline Protection,
+ * AD Music v5.7.0 — Complete Frontend Controller (Matched to index.html)
+ * Features: Exact index.html Tab/Control Mapping, Settings Bell Icon + Broadcast Red Dot,
+ * Clean About & Privacy Policy Modal, Sliding Window Auto-Cache (Load Next 3 + Erase Played),
  * Downloaded-First Queue Priority, [LANG-CAT] Tag Parser, 7 Master Categories,
- * First-Time Startup Modal, 10-Band EQ + 200% Boost & Live FM Radio.
+ * 10-Band EQ + Acoustic FX + 200% Boost, Live FM Radio, Direct Upload & Full Admin Console.
  */
 
-const APP_VERSION = "5.6.0";
+const APP_VERSION = "5.7.0";
 // ⚠️ Apna Google Apps Script Web App URL yahan check/update karein:
 const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbx_YOUR_DEPLOYED_WEBAPP_URL_HERE/exec";
 
@@ -49,13 +49,28 @@ const RADIO_STATIONS = [
   { id: "rad_telugu", name: "Radio City Telugu", lang: "South", cat: "Bollywood / Hits", url: "https://prclive1.listenon.in/Telugu" }
 ];
 
-const EQ_FREQS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+const EQ_FREQS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 const EQ_PRESETS = {
-  flat: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-  bass: [7, 6, 4, 2, 0, 0, 1, 2, 3, 3],
-  bollywood: [4, 3, 1, 0, -1, 1, 3, 4, 4, 3],
-  dj: [8, 7, 5, 1, -2, 0, 3, 5, 6, 6],
-  vocal: [-2, -2, 0, 2, 4, 5, 4, 2, 0, -1]
+  normal: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  dance: [7, 6, 3, 0, -1, 1, 3, 5, 6, 6],
+  folk: [3, 2, 1, 0, 2, 3, 2, 1, 0, -1],
+  hiphop: [8, 7, 5, 2, -1, 0, 2, 4, 5, 5],
+  pop: [-1, 1, 3, 4, 3, 0, -1, 1, 3, 4]
+};
+
+const ACOUSTIC_MODES = {
+  pure: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  solid: [5, 4, 2, 1, 0, 0, 1, 2, 2, 1],
+  around: [3, 2, 0, -2, -1, 1, 3, 4, 5, 4],
+  strong: [6, 5, 3, 1, 0, 1, 3, 4, 5, 4],
+  steady: [2, 2, 1, 1, 0, 0, 1, 1, 2, 2],
+  resonant: [4, 3, 2, 0, -2, 2, 4, 3, 2, 3],
+  amiable: [1, 2, 2, 1, 1, 1, 1, 2, 1, 0],
+  tall: [-1, 0, 1, 2, 3, 3, 4, 4, 5, 5],
+  color: [3, 2, 0, 2, 3, 1, 2, 4, 3, 4],
+  crisp: [-2, -1, 0, 1, 2, 3, 5, 6, 6, 5],
+  bright: [-1, 0, 1, 1, 2, 3, 4, 5, 6, 6],
+  express: [4, 3, 1, 2, 3, 2, 3, 4, 4, 3]
 };
 
 const DB_NAME = "admusic_offline_db";
@@ -82,16 +97,22 @@ const state = {
   repeat: false,
   selectedLang: localStorage.getItem("admusic_lang") || "All",
   selectedCategory: localStorage.getItem("admusic_cat") || "All",
-  activeTab: "player",
+  activeTab: "playerTab",
   librarySubTab: "all",
+  activeAlbumFilter: "",
   searchQuery: "",
   serverReady: false,
+  eqEnabled: true,
+  fxEnabled: true,
+  preloadEnabled: true,
+  silenceSkipEnabled: true,
+  silenceCounter: 0,
   audioCtx: null,
   sourceNode: null,
   analyserNode: null,
   gainNode: null,
-  eqFilters: [],
-  vizAnimId: null
+  compNode: null,
+  eqFilters: []
 };
 
 const audio = new Audio();
@@ -102,9 +123,14 @@ audio.preload = "auto";
 document.addEventListener("DOMContentLoaded", async () => {
   initDeviceId();
   loadSavedUserPrefs();
+  applySavedThemeColor();
   await loadOfflineIdsFromDB();
-  injectBroadcastButtonUI();
-  injectAppInfoButtonInSettings();
+
+  const verBadge = document.getElementById("appVersionBadge");
+  if (verBadge) verBadge.textContent = `v${APP_VERSION}`;
+
+  injectFilterBarInTracksTab();
+  injectSettingsCards();
   bindUIEvents();
   registerServiceWorker();
 
@@ -151,52 +177,85 @@ function saveManualOfflinePrefs() {
   } catch (_) {}
 }
 
+function applySavedThemeColor() {
+  const color = localStorage.getItem("admusic_accent");
+  if (color) document.documentElement.style.setProperty("--accent", color);
+}
+
 function registerServiceWorker() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   }
 }
 
-/* ==================== USER BROADCAST MESSAGE BUTTON + RED DOT ==================== */
-function injectBroadcastButtonUI() {
-  if (document.getElementById("broadcastBellBtn")) return;
+/* ==================== SETTINGS CARDS: MESSAGES (BELL + RED DOT) & INFO MODAL ==================== */
+function injectSettingsCards() {
+  // Top bar ke Settings tab button par unread indicator dot lagayein
+  const settingsTabBtn = document.querySelector('.nav-tab[data-tab="settingsTab"]');
+  if (settingsTabBtn && !document.getElementById("settingsTabRedDot")) {
+    settingsTabBtn.style.position = "relative";
+    const tabDot = document.createElement("span");
+    tabDot.id = "settingsTabRedDot";
+    tabDot.style.cssText = `
+      display:none; position:absolute; top:4px; right:6px; width:8px; height:8px;
+      border-radius:50%; background:#ef4444; box-shadow:0 0 6px #ef4444;
+    `;
+    settingsTabBtn.appendChild(tabDot);
+  }
 
-  const prefBtn = document.getElementById("openPrefModalBtn");
-  const container = prefBtn ? prefBtn.parentElement : document.body;
+  const settingsTab = document.getElementById("settingsTab");
+  if (!settingsTab || document.getElementById("settingsInfoAndMsgCard")) return;
 
-  const btn = document.createElement("button");
-  btn.id = "broadcastBellBtn";
-  btn.type = "button";
-  btn.title = "Announcements & Messages";
-  btn.style.cssText = prefBtn
-    ? `position:relative; padding:6px 10px; border-radius:10px; border:1px solid rgba(255,255,255,0.15);
-       background:rgba(255,255,255,0.06); color:#f8fafc; font-size:14px; cursor:pointer; margin-left:6px;`
-    : `position:fixed; top:12px; right:12px; z-index:9000; padding:8px 11px; border-radius:50%;
-       border:1px solid rgba(0,245,212,0.3); background:#0c1526; color:#f8fafc; font-size:15px; cursor:pointer;`;
+  const card = document.createElement("div");
+  card.id = "settingsInfoAndMsgCard";
+  card.className = "card";
+  card.innerHTML = `
+    <h3>Notifications & App Info</h3>
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 0; border-bottom:1px solid rgba(255,255,255,0.08);">
+      <div>
+        <strong style="font-size:13px;">Announcements & Messages</strong>
+        <div class="muted" style="font-size:11px;">Admin updates aur zaroori notifications dekhein</div>
+      </div>
+      <button id="settingsMsgBtn" type="button" class="btn-chip" style="position:relative; padding:8px 14px; font-weight:700;">
+        🔔 Messages
+        <span id="broadcastRedDot" style="
+          display:none; position:absolute; top:-4px; right:-4px; width:10px; height:10px;
+          border-radius:50%; background:#ef4444; box-shadow:0 0 8px #ef4444; border:1.5px solid #0b1315;
+        "></span>
+      </button>
+    </div>
 
-  btn.innerHTML = `
-    🔔
-    <span id="broadcastRedDot" style="
-      display:none; position:absolute; top:-3px; right:-3px; width:10px; height:10px;
-      border-radius:50%; background:#ef4444; box-shadow:0 0 8px #ef4444; border:1.5px solid #040914;
-    "></span>
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding-top:10px;">
+      <div>
+        <strong style="font-size:13px;">AD Music • Maruthi Technologies</strong>
+        <div class="muted" style="font-size:11px;">About, Founder, Copyright & Privacy Policy</div>
+      </div>
+      <button id="settingsInfoBtn" type="button" class="btn-chip" style="padding:8px 14px; font-weight:700;">
+        ℹ️ Info
+      </button>
+    </div>
   `;
 
-  container.appendChild(btn);
-  btn.onclick = showBroadcastModal;
+  const adminSec = document.getElementById("adminSection");
+  if (adminSec) {
+    settingsTab.insertBefore(card, adminSec);
+  } else {
+    settingsTab.appendChild(card);
+  }
+
+  document.getElementById("settingsMsgBtn").onclick = showBroadcastModal;
+  document.getElementById("settingsInfoBtn").onclick = showAppInfoModal;
   updateBroadcastRedDot();
 }
 
 function updateBroadcastRedDot() {
   const dot = document.getElementById("broadcastRedDot");
-  if (!dot) return;
+  const tabDot = document.getElementById("settingsTabRedDot");
   const b = state.broadcast;
-  if (!b || !b.id || !b.message) {
-    dot.style.display = "none";
-    return;
-  }
-  const readId = localStorage.getItem("admusic_read_broadcast_id");
-  dot.style.display = readId === b.id ? "none" : "block";
+  const hasUnread = Boolean(b && b.id && b.message && localStorage.getItem("admusic_read_broadcast_id") !== b.id);
+
+  if (dot) dot.style.display = hasUnread ? "block" : "none";
+  if (tabDot) tabDot.style.display = hasUnread ? "block" : "none";
 }
 
 function showBroadcastModal() {
@@ -221,15 +280,15 @@ function showBroadcastModal() {
   `;
 
   modal.innerHTML = `
-    <div style="background:#0c1526; border:1px solid rgba(0,245,212,0.28); border-radius:18px; max-width:410px; width:100%; padding:20px; color:#f8fafc;">
+    <div style="background:#0c1526; border:1px solid rgba(20,184,166,0.35); border-radius:18px; max-width:410px; width:100%; padding:20px; color:#f8fafc;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-        <h3 style="margin:0; font-size:17px; color:#00f5d4;">📢 Announcements & Messages</h3>
+        <h3 style="margin:0; font-size:17px; color:#14b8a6;">📢 Announcements & Messages</h3>
         <button id="closeBcastTop" type="button" style="background:rgba(255,255,255,0.08); border:none; color:#cbd5e1; width:28px; height:28px; border-radius:50%; cursor:pointer;">✕</button>
       </div>
 
       ${b && b.message ? `
-        <div style="background:rgba(0,245,212,0.08); border:1px solid rgba(0,245,212,0.22); border-radius:12px; padding:14px; margin-bottom:16px;">
-          <div style="font-size:11px; color:#00f5d4; font-weight:600; margin-bottom:6px;">From AD Music Admin ${timeLabel ? "• " + timeLabel : ""}</div>
+        <div style="background:rgba(20,184,166,0.08); border:1px solid rgba(20,184,166,0.25); border-radius:12px; padding:14px; margin-bottom:16px;">
+          <div style="font-size:11px; color:#14b8a6; font-weight:600; margin-bottom:6px;">From AD Music Admin ${timeLabel ? "• " + timeLabel : ""}</div>
           <div style="font-size:13.5px; color:#f1f5f9; line-height:1.6; white-space:pre-wrap;">${b.message}</div>
         </div>
       ` : `
@@ -240,7 +299,7 @@ function showBroadcastModal() {
 
       <button id="closeBcastBtn" type="button" style="
         width:100%; padding:10px; border-radius:12px; border:none;
-        background:linear-gradient(135deg,#00f5d4,#0ea5e9); color:#04101e; font-weight:700; cursor:pointer;
+        background:linear-gradient(135deg,#14b8a6,#0ea5e9); color:#04101e; font-weight:700; cursor:pointer;
       ">Got It</button>
     </div>
   `;
@@ -249,31 +308,6 @@ function showBroadcastModal() {
   document.getElementById("closeBcastTop").onclick = () => modal.remove();
   document.getElementById("closeBcastBtn").onclick = () => modal.remove();
   modal.onclick = e => { if (e.target === modal) modal.remove(); };
-}
-
-/* ==================== SETTINGS: APP INFO & PRIVACY POLICY MODAL ==================== */
-function injectAppInfoButtonInSettings() {
-  const settingsView = document.getElementById("view-settings");
-  if (!settingsView || document.getElementById("appInfoTriggerBtn")) return;
-
-  const box = document.createElement("div");
-  box.style.cssText = `
-    margin-top:16px; padding:14px; border-radius:14px;
-    background:rgba(255,255,255,0.04); border:1px solid rgba(0,245,212,0.18);
-    display:flex; align-items:center; justify-content:space-between; gap:10px;
-  `;
-  box.innerHTML = `
-    <div>
-      <div style="font-size:13px; font-weight:700; color:#f8fafc;">AD Music • Maruthi Technologies</div>
-      <div style="font-size:11px; color:#94a3b8;">About, Founder, Copyright & Privacy Policy</div>
-    </div>
-    <button id="appInfoTriggerBtn" type="button" style="
-      padding:8px 14px; border-radius:10px; border:1px solid rgba(0,245,212,0.35);
-      background:rgba(0,245,212,0.12); color:#00f5d4; font-size:12px; font-weight:700; cursor:pointer;
-    ">ℹ️ Info</button>
-  `;
-  settingsView.appendChild(box);
-  document.getElementById("appInfoTriggerBtn").onclick = showAppInfoModal;
 }
 
 function showAppInfoModal() {
@@ -289,14 +323,14 @@ function showAppInfoModal() {
 
   modal.innerHTML = `
     <div style="
-      background:#0c1526; border:1px solid rgba(0,245,212,0.28); border-radius:18px;
+      background:#0c1526; border:1px solid rgba(20,184,166,0.35); border-radius:18px;
       max-width:440px; width:100%; max-height:86vh; overflow-y:auto; padding:22px; color:#f8fafc;
     ">
       <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:14px;">
         <div style="display:flex; align-items:center; gap:10px;">
           <img src="logo.png" onerror="this.style.display='none'" style="width:38px; height:38px; border-radius:10px;">
           <div>
-            <h3 style="margin:0; font-size:18px; color:#00f5d4;">AD Music</h3>
+            <h3 style="margin:0; font-size:18px; color:#14b8a6;">AD Music</h3>
             <div style="font-size:11px; color:#94a3b8;">Version ${APP_VERSION} • Next-Gen Cloud & Offline Audio Player</div>
           </div>
         </div>
@@ -308,7 +342,7 @@ function showAppInfoModal() {
 
       <div style="background:rgba(255,255,255,0.04); border-radius:12px; padding:12px; margin-bottom:14px; font-size:13px; line-height:1.75;">
         <div><span style="color:#94a3b8;">Company:</span> <strong style="color:#f8fafc;">Maruthi Technologies</strong></div>
-        <div><span style="color:#94a3b8;">Founder & Developer:</span> <strong style="color:#00f5d4;">Amar Singh Tomar</strong></div>
+        <div><span style="color:#94a3b8;">Founder & Developer:</span> <strong style="color:#14b8a6;">Amar Singh Tomar</strong></div>
         <div><span style="color:#94a3b8;">Region:</span> India</div>
         <div><span style="color:#94a3b8;">Copyright:</span> © 2026 AD Music • Maruthi Technologies. All Rights Reserved.</div>
       </div>
@@ -318,7 +352,7 @@ function showAppInfoModal() {
         <ul style="margin:0; padding-left:18px; font-size:12px; color:#cbd5e1; line-height:1.65;">
           <li>High-speed encrypted cloud streaming with smart on-device offline caching</li>
           <li>Zero-buffer sliding-window preloader for instant track transitions</li>
-          <li>10-Band Equalizer with 200% preamp boost & real-time audio visualizer</li>
+          <li>10-Band Equalizer with 200% preamp boost & acoustic sound modes</li>
           <li>Multi-language smart curation & live Indian FM radio integration</li>
         </ul>
       </div>
@@ -338,7 +372,7 @@ function showAppInfoModal() {
 
       <button id="closeAppInfoBtn" type="button" style="
         width:100%; padding:11px; border-radius:12px; border:none;
-        background:linear-gradient(135deg,#00f5d4,#0ea5e9); color:#04101e;
+        background:linear-gradient(135deg,#14b8a6,#0ea5e9); color:#04101e;
         font-weight:700; font-size:13px; cursor:pointer;
       ">Close</button>
     </div>
@@ -348,6 +382,31 @@ function showAppInfoModal() {
   document.getElementById("closeAppInfoTop").onclick = () => modal.remove();
   document.getElementById("closeAppInfoBtn").onclick = () => modal.remove();
   modal.onclick = e => { if (e.target === modal) modal.remove(); };
+}
+
+/* ==================== TRACKS TAB: LANGUAGE & CATEGORY FILTER BAR ==================== */
+function injectFilterBarInTracksTab() {
+  const tracksTab = document.getElementById("tracksTab");
+  const subTabs = tracksTab?.querySelector(".sub-tabs");
+  if (!tracksTab || !subTabs || document.getElementById("vibeFilterStrip")) return;
+
+  const strip = document.createElement("div");
+  strip.id = "vibeFilterStrip";
+  strip.style.cssText = `
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+    margin-bottom:10px; padding:6px 10px; border-radius:12px;
+    background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08);
+  `;
+  strip.innerHTML = `
+    <span id="activeFilterLabel" style="font-size:12px; color:#94a3b8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+      🌐 ${state.selectedLang} • ${state.selectedCategory}
+    </span>
+    <button id="openPrefModalBtn" type="button" class="btn-chip" style="padding:5px 10px; font-size:11px; flex-shrink:0;">
+      Filter Vibe
+    </button>
+  `;
+  tracksTab.insertBefore(strip, subTabs);
+  document.getElementById("openPrefModalBtn").onclick = showPreferenceModal;
 }
 
 /* ==================== INDEXEDDB SLIDING-WINDOW OFFLINE STORAGE ==================== */
@@ -391,6 +450,7 @@ async function saveBlobToOfflineDB(fileId, blob) {
 
       tx.oncomplete = () => {
         state.offlineIds.add(fileId);
+        updateOfflineCountStat();
         resolve(true);
       };
       tx.onerror = () => reject(tx.error);
@@ -412,11 +472,29 @@ async function deleteFromOfflineDB(fileId, force = false) {
           URL.revokeObjectURL(state.blobCache.get(fileId));
           state.blobCache.delete(fileId);
         }
-        if (state.serverReady) setServerStatus("READY");
+        updateOfflineCountStat();
         resolve(true);
       };
       tx.onerror = () => resolve(false);
     });
+  } catch (_) {}
+}
+
+async function clearAllOfflineDB() {
+  try {
+    const db = await openOfflineDB();
+    const tx = db.transaction(DB_STORE, "readwrite");
+    tx.objectStore(DB_STORE).clear();
+    tx.oncomplete = () => {
+      state.offlineIds.clear();
+      state.manualOfflineIds.clear();
+      saveManualOfflinePrefs();
+      state.blobCache.forEach(url => URL.revokeObjectURL(url));
+      state.blobCache.clear();
+      updateOfflineCountStat();
+      renderLibrary();
+      showToast("Offline cache cleared");
+    };
   } catch (_) {}
 }
 
@@ -442,11 +520,17 @@ async function loadOfflineIdsFromDB() {
       const req = tx.objectStore(DB_STORE).getAllKeys();
       req.onsuccess = () => {
         state.offlineIds = new Set(req.result || []);
+        updateOfflineCountStat();
         resolve();
       };
       req.onerror = () => resolve();
     });
   } catch (_) {}
+}
+
+function updateOfflineCountStat() {
+  const el = document.getElementById("offlineCountStat");
+  if (el) el.textContent = String(state.offlineIds.size);
 }
 
 /* ==================== TAG PARSER & METADATA DETECTORS ==================== */
@@ -500,13 +584,13 @@ function cleanAlbumName(raw) {
 
 /* ==================== AUTHENTICATION ==================== */
 function showAuthModal() {
-  const m = document.getElementById("authModal");
-  if (m) m.style.display = "flex";
+  const m = document.getElementById("authScreen");
+  if (m) m.classList.remove("hidden");
 }
 
 function hideAuthModal() {
-  const m = document.getElementById("authModal");
-  if (m) m.style.display = "none";
+  const m = document.getElementById("authScreen");
+  if (m) m.classList.add("hidden");
 }
 
 async function handleSignIn() {
@@ -588,24 +672,35 @@ async function handleSignOut() {
 
 function updateUserUI() {
   if (!state.user) return;
-  const nameEl = document.getElementById("settingsUserName");
-  const emailEl = document.getElementById("settingsUserEmail");
-  const badgeEl = document.getElementById("settingsRoleBadge");
+  const nameEl = document.getElementById("profName");
+  const emailEl = document.getElementById("profEmail");
+  const badgeEl = document.getElementById("profRoleBadge");
   const adminSec = document.getElementById("adminSection");
 
   if (nameEl) nameEl.textContent = state.user.name || "User";
   if (emailEl) emailEl.textContent = state.user.email || "";
-  if (badgeEl) {
-    badgeEl.textContent = state.user.role || "USER";
-    badgeEl.style.display = "inline-block";
-  }
+  if (badgeEl) badgeEl.textContent = state.user.role || "USER";
+
   if (adminSec) {
-    adminSec.style.display = state.user.role === "ADMIN" ? "block" : "none";
-    if (state.user.role === "ADMIN") injectAdminBroadcastBox();
+    if (state.user.role === "ADMIN") {
+      adminSec.classList.remove("hidden");
+      injectAdminBroadcastBox();
+    } else {
+      adminSec.classList.add("hidden");
+    }
   }
 }
 
-/* ==================== JSONP HELPER ==================== */
+/* ==================== JSONP HELPER & TOAST ==================== */
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  if (!t) return;
+  t.textContent = msg;
+  t.classList.remove("hidden");
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.classList.add("hidden"), 2600);
+}
+
 function callJsonp(params) {
   return new Promise((resolve, reject) => {
     const cbName = "admusic_cb_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
@@ -645,28 +740,10 @@ function callJsonp(params) {
 }
 
 /* ==================== LIBRARY LOADING & CACHING ==================== */
-function setServerStatus(status) {
-  const dot = document.getElementById("statusDot");
-  const txt = document.getElementById("statusText");
-  if (!dot || !txt) return;
-  if (status === "READY") {
-    state.serverReady = true;
-    dot.style.background = "#00f5d4";
-    const offlineInCat = state.songs.filter(s => s.fileId && state.offlineIds.has(s.fileId)).length;
-    txt.textContent = `PLAYER READY (${state.songs.length} • ⬇${offlineInCat})`;
-  } else if (status === "SYNCING") {
-    dot.style.background = "#f59e0b";
-    txt.textContent = "SYNCING LIBRARY...";
-  } else {
-    dot.style.background = "#ef4444";
-    txt.textContent = "OFFLINE / ERROR";
-  }
-}
-
 function saveSongsCacheSafely(songs) {
   try {
     Object.keys(localStorage).forEach(k => {
-      if (k.startsWith("admusic_cached_songs_") && k !== "admusic_cached_songs_v56") {
+      if (k.startsWith("admusic_cached_songs_") && k !== "admusic_cached_songs_v57") {
         localStorage.removeItem(k);
       }
     });
@@ -682,16 +759,15 @@ function saveSongsCacheSafely(songs) {
       audioUrl: s.sourceType === "DRIVE" ? "" : s.audioUrl,
       coverUrl: s.coverUrl
     }));
-    localStorage.setItem("admusic_cached_songs_v56", JSON.stringify(compact));
+    localStorage.setItem("admusic_cached_songs_v57", JSON.stringify(compact));
   } catch (_) {}
 }
 
 async function loadSongs() {
   if (!state.user) return;
-  setServerStatus("SYNCING");
 
   try {
-    const cached = localStorage.getItem("admusic_cached_songs_v56");
+    const cached = localStorage.getItem("admusic_cached_songs_v57");
     if (cached) {
       const parsed = JSON.parse(cached);
       if (Array.isArray(parsed) && parsed.length > 0) {
@@ -713,7 +789,6 @@ async function loadSongs() {
         alert("Yeh account kisi aur device par login ho gaya hai.");
         handleSignOut();
       }
-      setServerStatus("ERROR");
       return;
     }
 
@@ -758,8 +833,6 @@ async function loadSongs() {
           loadFirstTrackPreview();
         }
       }
-    } else {
-      setServerStatus("ERROR");
     }
   }
 }
@@ -789,7 +862,7 @@ function applyLanguageAndCategoryFilter(shouldPrompt = false) {
     filtered = [...state.allSongs];
   }
 
-  // Downloaded gaano ko queue me sabse upar (pehle) rakhein
+  // Downloaded gaano ko queue me sabse upar rakhein
   const downloadedFirst = [];
   const onlineRest = [];
   filtered.forEach(s => {
@@ -806,47 +879,16 @@ function applyLanguageAndCategoryFilter(shouldPrompt = false) {
     state.lastSongIndex = 0;
   }
 
-  updateFilterButtonBadge();
-  renderQuickFilterChips();
+  const lbl = document.getElementById("activeFilterLabel");
+  if (lbl) lbl.textContent = `🌐 ${state.selectedLang} • ${state.selectedCategory} (${state.songs.length})`;
+
   renderLibrary();
   renderRadioList();
 
-  if (state.serverReady) {
-    setServerStatus("READY");
+  if (state.serverReady && state.preloadEnabled) {
     autoCacheCategoryAlbums(3);
   }
   if (shouldPrompt) showPreferenceModal();
-}
-
-function updateFilterButtonBadge() {
-  const btn = document.getElementById("openPrefModalBtn");
-  if (btn) {
-    btn.textContent = `🌐 ${state.selectedLang} • ${state.selectedCategory}`;
-  }
-}
-
-function renderQuickFilterChips() {
-  const bar = document.getElementById("quickFilterChips");
-  if (!bar) return;
-
-  const langHtml = LANGUAGES.map(l => {
-    const active = state.selectedLang === l ? "active" : "";
-    return `<button class="chip ${active}" data-lang="${l}">${l}</button>`;
-  }).join("");
-
-  bar.innerHTML = `${langHtml}<button class="chip" id="chipOpenCats">⚙ ${state.selectedCategory}</button>`;
-
-  bar.querySelectorAll("[data-lang]").forEach(btn => {
-    btn.onclick = () => {
-      state.selectedLang = btn.dataset.lang;
-      localStorage.setItem("admusic_lang", state.selectedLang);
-      applyLanguageAndCategoryFilter(false);
-      if (!state.isPlaying && state.songs.length > 0) loadFirstTrackPreview();
-    };
-  });
-
-  const catChip = document.getElementById("chipOpenCats");
-  if (catChip) catChip.onclick = () => showPreferenceModal();
 }
 
 function showPreferenceModal() {
@@ -863,9 +905,9 @@ function showPreferenceModal() {
   const langChips = LANGUAGES.map(l => {
     const sel = state.selectedLang === l;
     return `<button type="button" class="pref-lang-btn" data-val="${l}" style="
-      padding:8px 14px; border-radius:20px; border:1px solid ${sel ? "#00f5d4" : "rgba(255,255,255,0.15)"};
-      background:${sel ? "rgba(0,245,212,0.18)" : "rgba(255,255,255,0.05)"};
-      color:${sel ? "#00f5d4" : "#e2e8f0"}; font-size:13px; cursor:pointer;
+      padding:8px 14px; border-radius:20px; border:1px solid ${sel ? "#14b8a6" : "rgba(255,255,255,0.15)"};
+      background:${sel ? "rgba(20,184,166,0.22)" : "rgba(255,255,255,0.05)"};
+      color:${sel ? "#14b8a6" : "#e2e8f0"}; font-size:13px; cursor:pointer;
     ">${l}</button>`;
   }).join("");
 
@@ -879,8 +921,8 @@ function showPreferenceModal() {
   }).join("");
 
   modal.innerHTML = `
-    <div style="background:#0c1526; border:1px solid rgba(0,245,212,0.25); border-radius:18px; max-width:420px; width:100%; padding:20px; color:#f8fafc;">
-      <h3 style="margin:0 0 6px; font-size:18px; color:#00f5d4;">Choose Your Vibe</h3>
+    <div style="background:#0c1526; border:1px solid rgba(20,184,166,0.3); border-radius:18px; max-width:420px; width:100%; padding:20px; color:#f8fafc;">
+      <h3 style="margin:0 0 6px; font-size:18px; color:#14b8a6;">Choose Your Vibe</h3>
       <p style="margin:0 0 14px; font-size:12px; color:#94a3b8;">Apni pasand ki language aur category chunein — zero-buffer playback ke liye har album ke 3 gaane ready honge</p>
       
       <div style="font-size:12px; font-weight:600; color:#cbd5e1; margin-bottom:8px;">LANGUAGE</div>
@@ -891,7 +933,7 @@ function showPreferenceModal() {
 
       <div style="display:flex; gap:10px;">
         <button id="resetPrefBtn" type="button" style="flex:1; padding:11px; border-radius:12px; border:1px solid rgba(255,255,255,0.15); background:transparent; color:#94a3b8; cursor:pointer;">All Songs</button>
-        <button id="applyPrefBtn" type="button" style="flex:2; padding:11px; border-radius:12px; border:none; background:linear-gradient(135deg,#00f5d4,#0ea5e9); color:#04101e; font-weight:700; cursor:pointer;">Load Selected</button>
+        <button id="applyPrefBtn" type="button" style="flex:2; padding:11px; border-radius:12px; border:none; background:linear-gradient(135deg,#14b8a6,#0ea5e9); color:#04101e; font-weight:700; cursor:pointer;">Load Selected</button>
       </div>
     </div>
   `;
@@ -1027,22 +1069,19 @@ async function autoCacheCategoryAlbums(tracksPerAlbum = 3) {
     if (!song.fileId || state.offlineIds.has(song.fileId)) continue;
     try {
       await fetchDriveAudioBlobUrl(song);
-      if (state.serverReady) setServerStatus("READY");
       renderLibrary();
     } catch (_) {}
   }
 }
 
 function preloadUpcomingTracks(currentIdx) {
+  if (!state.preloadEnabled) return;
   [currentIdx + 1, currentIdx + 2, currentIdx + 3].forEach(nextIdx => {
     if (nextIdx >= 0 && nextIdx < state.songs.length) {
       const nextSong = state.songs[nextIdx];
       if (nextSong && nextSong.fileId && !state.offlineIds.has(nextSong.fileId)) {
         fetchDriveAudioBlobUrl(nextSong)
-          .then(() => {
-            if (state.serverReady) setServerStatus("READY");
-            renderLibrary();
-          })
+          .then(() => renderLibrary())
           .catch(() => {});
       }
     }
@@ -1065,6 +1104,8 @@ async function playSongAtIndex(idx) {
   state.currentRadio = null;
   state.currentIndex = idx;
   state.lastSongIndex = idx;
+  state.silenceCounter = 0;
+  syncModeToggleUI(false);
   localStorage.setItem("admusic_last_song_id", song.id);
 
   const titleEl = document.getElementById("playerTitle");
@@ -1075,7 +1116,7 @@ async function playSongAtIndex(idx) {
   updateCoverDisplay(song);
   updateUtilityStates(song);
   renderLibrary();
-  setPlayButtonState(true, true);
+  setPlayButtonState(true);
 
   try {
     initWebAudioPipeline();
@@ -1089,14 +1130,16 @@ async function playSongAtIndex(idx) {
     }
 
     audio.src = playableUrl;
+    const tempoEl = document.getElementById("tempoSlider");
+    audio.playbackRate = tempoEl ? Number(tempoEl.value) : 1.0;
+
     await audio.play();
     state.isPlaying = true;
-    setPlayButtonState(true, false);
-    startVisualizerLoop();
+    setPlayButtonState(true);
     preloadUpcomingTracks(idx);
   } catch (_) {
     state.isPlaying = false;
-    setPlayButtonState(false, false);
+    setPlayButtonState(false);
     if (artistEl) artistEl.textContent = "Playback error — dubara tap karein";
   }
 }
@@ -1110,12 +1153,15 @@ async function togglePlayPause() {
   if (state.isPlaying) {
     audio.pause();
     state.isPlaying = false;
-    setPlayButtonState(false, false);
-    stopVisualizerLoop();
+    setPlayButtonState(false);
     return;
   }
 
   if (!audio.src || audio.src === window.location.href) {
+    if (state.isRadioMode && RADIO_STATIONS.length > 0) {
+      await playRadioStation(state.currentRadio || RADIO_STATIONS[0]);
+      return;
+    }
     const targetIdx = state.currentIndex >= 0 ? state.currentIndex : 0;
     if (state.songs.length > 0) {
       await playSongAtIndex(targetIdx);
@@ -1126,8 +1172,7 @@ async function togglePlayPause() {
   try {
     await audio.play();
     state.isPlaying = true;
-    setPlayButtonState(true, false);
-    startVisualizerLoop();
+    setPlayButtonState(true);
   } catch (_) {
     if (state.songs.length > 0) {
       await playSongAtIndex(state.currentIndex >= 0 ? state.currentIndex : 0);
@@ -1136,7 +1181,13 @@ async function togglePlayPause() {
 }
 
 function playNextTrack() {
-  if (state.isRadioMode || !state.songs.length) return;
+  if (state.isRadioMode) {
+    const idx = RADIO_STATIONS.findIndex(x => x.id === state.currentRadio?.id);
+    const next = RADIO_STATIONS[(idx + 1) % RADIO_STATIONS.length];
+    if (next) playRadioStation(next);
+    return;
+  }
+  if (!state.songs.length) return;
   let nextIdx = state.currentIndex + 1;
   if (state.shuffle) {
     nextIdx = Math.floor(Math.random() * state.songs.length);
@@ -1147,7 +1198,13 @@ function playNextTrack() {
 }
 
 function playPrevTrack() {
-  if (state.isRadioMode || !state.songs.length) return;
+  if (state.isRadioMode) {
+    const idx = RADIO_STATIONS.findIndex(x => x.id === state.currentRadio?.id);
+    const prev = RADIO_STATIONS[(idx - 1 + RADIO_STATIONS.length) % RADIO_STATIONS.length];
+    if (prev) playRadioStation(prev);
+    return;
+  }
+  if (!state.songs.length) return;
   if (audio.currentTime > 4) {
     audio.currentTime = 0;
     return;
@@ -1167,15 +1224,31 @@ audio.addEventListener("ended", () => {
 });
 
 audio.addEventListener("timeupdate", () => {
-  const seek = document.getElementById("seekBar");
+  const seek = document.getElementById("seekSlider");
   const curEl = document.getElementById("currentTime");
-  const durEl = document.getElementById("totalDuration");
+  const durEl = document.getElementById("totalTime");
 
   if (!state.isRadioMode && audio.duration && !isNaN(audio.duration)) {
     const pct = (audio.currentTime / audio.duration) * 100;
     if (seek) seek.value = pct;
     if (curEl) curEl.textContent = formatTime(audio.currentTime);
     if (durEl) durEl.textContent = formatTime(audio.duration);
+
+    // Smart Auto-Skip End Silence (last 10s me 2s silence hone par next)
+    if (state.silenceSkipEnabled && state.analyserNode && audio.duration - audio.currentTime <= 10) {
+      const arr = new Uint8Array(state.analyserNode.frequencyBinCount);
+      state.analyserNode.getByteFrequencyData(arr);
+      const avg = arr.reduce((a, b) => a + b, 0) / arr.length;
+      if (avg < 2) {
+        state.silenceCounter += 0.25;
+        if (state.silenceCounter >= 2.0) {
+          state.silenceCounter = 0;
+          playNextTrack();
+        }
+      } else {
+        state.silenceCounter = 0;
+      }
+    }
   }
 });
 
@@ -1186,10 +1259,20 @@ function formatTime(sec) {
   return `${m}:${s < 10 ? "0" : ""}${s}`;
 }
 
-/* ==================== LIVE FM RADIO ==================== */
+/* ==================== LIVE FM RADIO & REACTOR SWITCH ==================== */
+function syncModeToggleUI(isRadio) {
+  const toggle = document.getElementById("modeReactorToggle");
+  const lblM = document.getElementById("modeLblMusic");
+  const lblR = document.getElementById("modeLblRadio");
+  if (toggle) toggle.checked = isRadio;
+  if (lblM) lblM.classList.toggle("active", !isRadio);
+  if (lblR) lblR.classList.toggle("active", isRadio);
+}
+
 async function playRadioStation(station) {
   state.isRadioMode = true;
   state.currentRadio = station;
+  syncModeToggleUI(true);
 
   const titleEl = document.getElementById("playerTitle");
   const artistEl = document.getElementById("playerArtist");
@@ -1197,47 +1280,44 @@ async function playRadioStation(station) {
   if (artistEl) artistEl.textContent = `LIVE FM • ${station.lang}`;
 
   updateCoverDisplay({ coverUrl: "" });
-  setPlayButtonState(true, true);
+  setPlayButtonState(true);
   renderRadioList();
 
   try {
     audio.src = station.url;
     await audio.play();
     state.isPlaying = true;
-    setPlayButtonState(true, false);
-    startVisualizerLoop();
+    setPlayButtonState(true);
   } catch (_) {
     state.isPlaying = false;
-    setPlayButtonState(false, false);
+    setPlayButtonState(false);
     if (artistEl) artistEl.textContent = "FM Stream offline — doosra station chunein";
   }
 }
 
-/* ==================== COVER ART & VISUALIZER ==================== */
+/* ==================== COVER ART & WEB AUDIO EQ/COMPRESSOR PIPELINE ==================== */
 function updateCoverDisplay(song) {
   const coverImg = document.getElementById("playerCoverImg");
-  const fallbackLogo = document.getElementById("playerFallbackLogo");
+  const fallback = document.getElementById("playerCoverFallback");
   if (!coverImg) return;
 
   if (song && song.coverUrl) {
     coverImg.src = song.coverUrl;
     coverImg.style.display = "block";
-    if (fallbackLogo) fallbackLogo.style.display = "none";
+    if (fallback) fallback.style.display = "none";
     coverImg.onerror = () => {
       coverImg.style.display = "none";
-      if (fallbackLogo) fallbackLogo.style.display = "flex";
+      if (fallback) fallback.style.display = "flex";
     };
   } else {
     coverImg.style.display = "none";
-    if (fallbackLogo) fallbackLogo.style.display = "flex";
+    if (fallback) fallback.style.display = "flex";
   }
 }
 
-function setPlayButtonState(playing, loading = false) {
+function setPlayButtonState(playing) {
   const btn = document.getElementById("playPauseBtn");
-  if (!btn) return;
-  btn.classList.toggle("playing", playing);
-  btn.classList.toggle("loading", loading);
+  if (btn) btn.classList.toggle("playing", playing);
 }
 
 function initWebAudioPipeline() {
@@ -1247,7 +1327,11 @@ function initWebAudioPipeline() {
     state.audioCtx = new AudioCtx();
     state.sourceNode = state.audioCtx.createMediaElementSource(audio);
     state.analyserNode = state.audioCtx.createAnalyser();
-    state.analyserNode.fftSize = 256;
+    state.analyserNode.fftSize = 128;
+
+    state.compNode = state.audioCtx.createDynamicsCompressor();
+    state.compNode.threshold.value = -24;
+    state.compNode.ratio.value = 4;
 
     state.gainNode = state.audioCtx.createGain();
     state.gainNode.gain.value = 1.0;
@@ -1266,83 +1350,34 @@ function initWebAudioPipeline() {
       chain.connect(f);
       chain = f;
     });
-    chain.connect(state.gainNode);
+    chain.connect(state.compNode);
+    state.compNode.connect(state.gainNode);
     state.gainNode.connect(state.analyserNode);
     state.analyserNode.connect(state.audioCtx.destination);
   } catch (_) {}
 }
 
-function startVisualizerLoop() {
-  stopVisualizerLoop();
-  const canvas = document.getElementById("circularVizCanvas");
-  if (!canvas) return;
-  const ctx = canvas.getContext("2d");
-  const bufferLen = state.analyserNode ? state.analyserNode.frequencyBinCount : 64;
-  const dataArray = new Uint8Array(bufferLen);
-  let phase = 0;
-
-  function draw() {
-    if (!state.isPlaying) return;
-    state.vizAnimId = requestAnimationFrame(draw);
-
-    const w = canvas.width;
-    const h = canvas.height;
-    const cx = w / 2;
-    const cy = h / 2;
-    const baseRadius = Math.min(w, h) * 0.34;
-    ctx.clearRect(0, 0, w, h);
-
-    if (state.isRadioMode || !state.analyserNode) {
-      phase += 0.06;
-      const pulse = Math.sin(phase) * 6;
-      ctx.beginPath();
-      ctx.arc(cx, cy, baseRadius + pulse, 0, Math.PI * 2);
-      ctx.strokeStyle = "rgba(168, 85, 247, 0.75)";
-      ctx.lineWidth = 4;
-      ctx.stroke();
-      return;
-    }
-
-    state.analyserNode.getByteFrequencyData(dataArray);
-    const bars = 64;
-    for (let i = 0; i < bars; i++) {
-      const val = dataArray[i % bufferLen] || 0;
-      const barHeight = (val / 255) * 34;
-      const angle = (i / bars) * Math.PI * 2 - Math.PI / 2;
-
-      const x1 = cx + Math.cos(angle) * baseRadius;
-      const y1 = cy + Math.sin(angle) * baseRadius;
-      const x2 = cx + Math.cos(angle) * (baseRadius + barHeight);
-      const y2 = cy + Math.sin(angle) * (baseRadius + barHeight);
-
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.strokeStyle = i % 2 === 0 ? "#00f5d4" : "#a855f7";
-      ctx.lineWidth = 3;
-      ctx.lineCap = "round";
-      ctx.stroke();
-    }
-  }
-  draw();
-}
-
-function stopVisualizerLoop() {
-  if (state.vizAnimId) {
-    cancelAnimationFrame(state.vizAnimId);
-    state.vizAnimId = null;
-  }
-}
-
 /* ==================== LIBRARY, ALBUMS & RADIO RENDERING ==================== */
 function renderLibrary() {
-  const listEl = document.getElementById("songListContainer");
+  const listEl = document.getElementById("tracksListContainer");
   if (!listEl) return;
+
+  const backBar = document.getElementById("albumBackBar");
+  const backTitle = document.getElementById("activeAlbumTitle");
+  if (backBar) {
+    if (state.activeAlbumFilter) {
+      backBar.classList.remove("hidden");
+      if (backTitle) backTitle.textContent = state.activeAlbumFilter;
+    } else {
+      backBar.classList.add("hidden");
+    }
+  }
 
   const q = state.searchQuery.toLowerCase();
   let filtered = state.songs.filter(s => {
     if (state.librarySubTab === "favorites" && !state.favorites.has(s.id)) return false;
     if (state.librarySubTab === "offline" && !state.offlineIds.has(s.fileId)) return false;
+    if (state.activeAlbumFilter && cleanAlbumName(s.album) !== state.activeAlbumFilter) return false;
     if (q) {
       return (
         String(s.title || "").toLowerCase().includes(q) ||
@@ -1353,13 +1388,13 @@ function renderLibrary() {
     return true;
   });
 
-  if (state.librarySubTab === "albums") {
+  if (state.librarySubTab === "albums" && !state.activeAlbumFilter) {
     renderAlbumsGrid(listEl, filtered);
     return;
   }
 
   if (!filtered.length) {
-    listEl.innerHTML = `<div style="text-align:center; padding:32px; color:#94a3b8;">Is category me koi gaana nahi mila.</div>`;
+    listEl.innerHTML = `<div style="text-align:center; padding:32px; color:#94a3b8;">Koi track nahi mila.</div>`;
     return;
   }
 
@@ -1374,13 +1409,13 @@ function renderLibrary() {
       <div class="track-item ${active ? "active" : ""}" data-idx="${realIdx}" style="
         display:flex; align-items:center; justify-content:space-between; padding:10px 12px;
         border-radius:12px; margin-bottom:8px; cursor:pointer;
-        background:${active ? "rgba(0,245,212,0.12)" : "rgba(255,255,255,0.04)"};
-        border:1px solid ${active ? "rgba(0,245,212,0.35)" : "transparent"};
+        background:${active ? "rgba(20,184,166,0.16)" : "rgba(255,255,255,0.04)"};
+        border:1px solid ${active ? "rgba(20,184,166,0.45)" : "transparent"};
       ">
         <div style="display:flex; align-items:center; gap:12px; overflow:hidden; flex:1;">
           <img src="${song.coverUrl || "logo.png"}" onerror="this.src='logo.png'" style="width:44px; height:44px; border-radius:8px; object-fit:cover; flex-shrink:0;">
           <div style="overflow:hidden;">
-            <div style="font-size:14px; font-weight:600; color:${active ? "#00f5d4" : "#f1f5f9"}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+            <div style="font-size:14px; font-weight:600; color:${active ? "#14b8a6" : "#f1f5f9"}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
               ${song.title}
             </div>
             <div style="font-size:11px; color:#94a3b8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
@@ -1390,7 +1425,7 @@ function renderLibrary() {
         </div>
         <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
           <button class="fav-btn" data-id="${song.id}" style="background:none; border:none; font-size:16px; cursor:pointer; color:${isFav ? "#f43f5e" : "#64748b"};">♥</button>
-          <button class="dl-btn" data-idx="${realIdx}" title="${isManual ? "Saved Offline (Tap to Remove)" : "Save Offline"}" style="background:none; border:none; font-size:14px; cursor:pointer; color:${isManual ? "#00f5d4" : isCached ? "#38bdf8" : "#64748b"};">⬇</button>
+          <button class="dl-btn" data-idx="${realIdx}" title="${isManual ? "Saved Offline (Tap to Remove)" : "Save Offline"}" style="background:none; border:none; font-size:14px; cursor:pointer; color:${isManual ? "#14b8a6" : isCached ? "#38bdf8" : "#64748b"};">⬇</button>
         </div>
       </div>
     `;
@@ -1428,8 +1463,8 @@ function renderLibrary() {
       state.manualOfflineIds.add(s.fileId);
       saveManualOfflinePrefs();
       await fetchDriveAudioBlobUrl(s).catch(() => {});
-      setServerStatus("READY");
       renderLibrary();
+      showToast("Saved for offline playback");
     };
   });
 }
@@ -1467,10 +1502,7 @@ function renderAlbumsGrid(container, songsList) {
 
   container.querySelectorAll(".album-card").forEach(card => {
     card.onclick = () => {
-      state.searchQuery = card.dataset.album;
-      const searchInput = document.getElementById("searchInput");
-      if (searchInput) searchInput.value = card.dataset.album;
-      state.librarySubTab = "all";
+      state.activeAlbumFilter = card.dataset.album;
       renderLibrary();
     };
   });
@@ -1478,11 +1510,17 @@ function renderAlbumsGrid(container, songsList) {
 
 function renderRadioList() {
   const radioEl = document.getElementById("radioListContainer");
+  const badgeEl = document.getElementById("radioCountBadge");
+  const q = (document.getElementById("radioSearchInput")?.value || "").toLowerCase().trim();
   if (!radioEl) return;
 
   const list = RADIO_STATIONS.filter(st => {
-    return state.selectedLang === "All" || st.lang === state.selectedLang;
+    const langOk = state.selectedLang === "All" || st.lang === state.selectedLang;
+    const qOk = !q || st.name.toLowerCase().includes(q) || st.lang.toLowerCase().includes(q);
+    return langOk && qOk;
   });
+
+  if (badgeEl) badgeEl.textContent = `${list.length} Stations`;
 
   radioEl.innerHTML = list.map(st => {
     const active = state.isRadioMode && state.currentRadio?.id === st.id;
@@ -1523,21 +1561,28 @@ function toggleFavorite(songId) {
 }
 
 function updateUtilityStates(song) {
-  const favBtn = document.getElementById("playerFavBtn");
+  const favBtn = document.getElementById("favBtn");
+  const offBtn = document.getElementById("offlineBtn");
   if (favBtn && song) {
-    favBtn.style.color = state.favorites.has(song.id) ? "#f43f5e" : "#94a3b8";
+    favBtn.classList.toggle("active", state.favorites.has(song.id));
+    favBtn.style.color = state.favorites.has(song.id) ? "#f43f5e" : "";
+  }
+  if (offBtn && song) {
+    const saved = song.fileId && state.manualOfflineIds.has(song.fileId);
+    offBtn.classList.toggle("active", Boolean(saved));
+    offBtn.style.color = saved ? "#14b8a6" : "";
   }
 }
 
-/* ==================== EQUALIZER & VOLUME BOOST ==================== */
+/* ==================== EQUALIZER & SOUND FX ==================== */
 function renderEqualizerUI() {
-  const eqBox = document.getElementById("eqSlidersContainer");
+  const eqBox = document.getElementById("eqBandsGrid");
   if (!eqBox) return;
 
   eqBox.innerHTML = EQ_FREQS.map((freq, idx) => `
-    <div style="display:flex; flex-direction:column; align-items:center; gap:6px;">
+    <div class="eq-band-col" style="display:flex; flex-direction:column; align-items:center; gap:6px;">
       <input type="range" class="eq-band" data-idx="${idx}" min="-12" max="12" step="1" value="0"
-        style="writing-mode:bt-lr; -webkit-appearance:slider-vertical; width:22px; height:110px;">
+        style="writing-mode:bt-lr; -webkit-appearance:slider-vertical; width:20px; height:110px;">
       <span style="font-size:10px; color:#94a3b8;">${freq >= 1000 ? freq / 1000 + "k" : freq}</span>
     </div>
   `).join("");
@@ -1547,20 +1592,79 @@ function renderEqualizerUI() {
       initWebAudioPipeline();
       const idx = Number(slider.dataset.idx);
       if (state.eqFilters[idx]) {
-        state.eqFilters[idx].gain.value = Number(slider.value);
+        state.eqFilters[idx].gain.value = state.eqEnabled ? Number(slider.value) : 0;
       }
     };
   });
 }
 
-function applyEqPreset(presetName) {
+function applyEqGains(vals) {
   initWebAudioPipeline();
-  const vals = EQ_PRESETS[presetName] || EQ_PRESETS.flat;
   const sliders = document.querySelectorAll(".eq-band");
   vals.forEach((v, i) => {
-    if (state.eqFilters[i]) state.eqFilters[i].gain.value = v;
+    if (state.eqFilters[i]) state.eqFilters[i].gain.value = state.eqEnabled ? v : 0;
     if (sliders[i]) sliders[i].value = v;
   });
+}
+
+/* ==================== UPLOAD SONG ==================== */
+async function handleSongUpload() {
+  if (!state.user) return;
+  const titleEl = document.getElementById("upTitle");
+  const artistEl = document.getElementById("upArtist");
+  const albumEl = document.getElementById("upAlbum");
+  const fileEl = document.getElementById("upFile");
+  const statusEl = document.getElementById("uploadStatus");
+  const btn = document.getElementById("uploadSongBtn");
+
+  const title = (titleEl?.value || "").trim();
+  const artist = (artistEl?.value || "").trim() || "AD Music";
+  const album = (albumEl?.value || "").trim() || "[HI-BW] New Music Hindi";
+  const file = fileEl?.files?.[0];
+
+  if (!title || !file) {
+    if (statusEl) statusEl.textContent = "Title aur audio file select karein.";
+    return;
+  }
+
+  btn.disabled = true;
+  if (statusEl) statusEl.textContent = "Uploading...";
+
+  try {
+    const base64 = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(",")[1]);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+
+    const res = await fetch(GAS_WEBAPP_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "uploadSong",
+        email: state.user.email,
+        title,
+        artist,
+        album,
+        mimeType: file.type || "audio/webm",
+        fileName: file.name,
+        base64
+      })
+    });
+    const data = await res.json();
+    if (statusEl) statusEl.textContent = data.message || data.error || "Done";
+    if (data.ok) {
+      titleEl.value = "";
+      fileEl.value = "";
+      localStorage.removeItem("admusic_cached_songs_v57");
+      await loadSongs();
+    }
+  } catch (_) {
+    if (statusEl) statusEl.textContent = "Upload failed.";
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 /* ==================== ADMIN PANEL, BROADCAST & LIBRARY SYNC ==================== */
@@ -1571,20 +1675,23 @@ function injectAdminBroadcastBox() {
   const box = document.createElement("div");
   box.id = "adminBroadcastBox";
   box.style.cssText = `
-    margin-bottom:14px; padding:12px; border-radius:12px;
-    background:rgba(0,245,212,0.06); border:1px solid rgba(0,245,212,0.22);
+    margin:12px 0; padding:12px; border-radius:12px;
+    background:rgba(20,184,166,0.08); border:1px solid rgba(20,184,166,0.28);
   `;
   box.innerHTML = `
-    <div style="font-size:12px; font-weight:700; color:#00f5d4; margin-bottom:6px;">📢 Broadcast Message to All Users</div>
+    <div style="font-size:12px; font-weight:700; color:#14b8a6; margin-bottom:6px;">📢 Broadcast Message to All Users</div>
     <textarea id="adminBroadcastInput" rows="2" placeholder="Sabhi users ke liye message likhein (khaali chhod kar Send dabane se purana message hat jayega)..."
       style="width:100%; box-sizing:border-box; padding:8px 10px; border-radius:8px; border:1px solid rgba(255,255,255,0.15);
       background:#060d1a; color:#f8fafc; font-size:12px; margin-bottom:8px; resize:vertical;">${state.broadcast?.message || ""}</textarea>
-    <button id="sendBroadcastBtn" type="button" style="
-      width:100%; padding:9px; border-radius:8px; border:none;
-      background:linear-gradient(135deg,#00f5d4,#0ea5e9); color:#04101e; font-weight:700; font-size:12px; cursor:pointer;
-    ">Send Broadcast</button>
+    <button id="sendBroadcastBtn" type="button" class="btn-primary full-w">Send Broadcast</button>
   `;
-  adminSec.prepend(box);
+
+  const head = adminSec.querySelector(".admin-head");
+  if (head && head.nextSibling) {
+    adminSec.insertBefore(box, head.nextSibling);
+  } else {
+    adminSec.prepend(box);
+  }
 
   document.getElementById("sendBroadcastBtn").onclick = async () => {
     const btn = document.getElementById("sendBroadcastBtn");
@@ -1602,10 +1709,10 @@ function injectAdminBroadcastBox() {
         })
       });
       const data = await res.json();
-      alert(data.message || "Broadcast updated!");
+      showToast(data.message || "Broadcast updated!");
       await loadSongs();
     } catch (_) {
-      alert("Broadcast send failed.");
+      showToast("Broadcast send failed");
     } finally {
       btn.disabled = false;
       btn.textContent = "Send Broadcast";
@@ -1624,6 +1731,70 @@ async function loadAdminData() {
     });
     if (!res.ok) return;
 
+    // Pending Approvals
+    const pendCount = document.getElementById("pendingCount");
+    const pendBox = document.getElementById("adminPendingList");
+    const pending = res.pendingSongs || [];
+    if (pendCount) pendCount.textContent = String(pending.length);
+    if (pendBox) {
+      pendBox.innerHTML = pending.length
+        ? pending.map(s => `
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:8px; border-bottom:1px solid rgba(255,255,255,0.08); font-size:12px;">
+              <div><strong>${s.title}</strong><div class="muted">${s.uploadedBy}</div></div>
+              <div style="display:flex; gap:6px;">
+                <button class="adm-rev-btn" data-id="${s.id}" data-dec="APPROVE" style="padding:4px 8px; border-radius:6px; border:none; background:#10b981; color:#fff; cursor:pointer;">Approve</button>
+                <button class="adm-rev-btn" data-id="${s.id}" data-dec="REJECT" style="padding:4px 8px; border-radius:6px; border:none; background:#ef4444; color:#fff; cursor:pointer;">Reject</button>
+              </div>
+            </div>
+          `).join("")
+        : `<div class="muted" style="font-size:12px; padding:6px 0;">No pending uploads.</div>`;
+
+      pendBox.querySelectorAll(".adm-rev-btn").forEach(btn => {
+        btn.onclick = async () => {
+          await fetch(GAS_WEBAPP_URL, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({
+              action: "reviewSong",
+              email: state.user.email,
+              songId: btn.dataset.id,
+              decision: btn.dataset.dec
+            })
+          });
+          loadAdminData();
+          loadSongs();
+        };
+      });
+    }
+
+    // Access Codes
+    const codesBox = document.getElementById("adminCodesList");
+    if (codesBox) {
+      codesBox.innerHTML = (res.codes || []).map(c => `
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-bottom:1px solid rgba(255,255,255,0.08); font-size:12px;">
+          <div><strong>${c.code}</strong> (${c.role}) • ${c.usedCount}/${c.maxUses} • ${c.status}</div>
+          ${c.status === "ACTIVE" ? `<button class="adm-rev-code" data-code="${c.code}" style="padding:3px 8px; border-radius:6px; border:none; background:#ef4444; color:#fff; cursor:pointer;">Revoke</button>` : ""}
+        </div>
+      `).join("");
+
+      codesBox.querySelectorAll(".adm-rev-code").forEach(btn => {
+        btn.onclick = async () => {
+          await fetch(GAS_WEBAPP_URL, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({
+              action: "manageCode",
+              subAction: "REVOKE",
+              email: state.user.email,
+              code: btn.dataset.code
+            })
+          });
+          loadAdminData();
+        };
+      });
+    }
+
+    // Registered Users
     const usersBox = document.getElementById("adminUsersList");
     if (usersBox) {
       usersBox.innerHTML = (res.users || []).map(u => `
@@ -1653,7 +1824,7 @@ async function loadAdminData() {
               targetEmail: btn.dataset.email
             })
           });
-          alert("Device reset ho gaya!");
+          showToast("Device reset ho gaya!");
           loadAdminData();
         };
       });
@@ -1681,10 +1852,10 @@ async function loadAdminData() {
 async function triggerDriveSync() {
   if (!state.user || state.user.role !== "ADMIN") return;
   const btn = document.getElementById("syncDriveBtn");
-  if (btn) {
-    btn.disabled = true;
-    btn.textContent = "Syncing Library...";
-  }
+  const msgEl = document.getElementById("syncStatusMsg");
+  if (btn) btn.disabled = true;
+  if (msgEl) msgEl.textContent = "Syncing library...";
+
   try {
     const res = await fetch(GAS_WEBAPP_URL, {
       method: "POST",
@@ -1692,26 +1863,69 @@ async function triggerDriveSync() {
       body: JSON.stringify({ action: "syncDriveFolder", email: state.user.email })
     });
     const data = await res.json();
-    alert(data.message || "Library sync complete!");
-    localStorage.removeItem("admusic_cached_songs_v56");
+    if (msgEl) msgEl.textContent = data.message || "Sync complete!";
+    localStorage.removeItem("admusic_cached_songs_v57");
     await loadSongs();
   } catch (_) {
-    alert("Sync failed — connection check karein.");
+    if (msgEl) msgEl.textContent = "Sync failed.";
   } finally {
-    if (btn) {
-      btn.disabled = false;
-      btn.textContent = "🔄 Sync Library";
-    }
+    if (btn) btn.disabled = false;
   }
 }
 
 /* ==================== UI EVENT BINDINGS ==================== */
 function bindUIEvents() {
+  // Top 5 Navigation Tabs (Player, Tracks, EQ, Settings, Radio)
+  document.querySelectorAll(".nav-tab[data-tab]").forEach(btn => {
+    btn.onclick = () => {
+      const targetId = btn.dataset.tab;
+      state.activeTab = targetId;
+      document.querySelectorAll(".nav-tab").forEach(b => b.classList.toggle("active", b === btn));
+      document.querySelectorAll(".tab-view").forEach(view => {
+        view.classList.toggle("active", view.id === targetId);
+      });
+    };
+  });
+
+  // Tracks Sub-Tabs (All, Albums, Favorites, Offline)
+  document.querySelectorAll(".sub-tab[data-sub]").forEach(btn => {
+    btn.onclick = () => {
+      state.librarySubTab = btn.dataset.sub;
+      state.activeAlbumFilter = "";
+      document.querySelectorAll(".sub-tab").forEach(b => b.classList.toggle("active", b === btn));
+      renderLibrary();
+    };
+  });
+
+  const backAlbumsBtn = document.getElementById("backToAlbumsBtn");
+  if (backAlbumsBtn) {
+    backAlbumsBtn.onclick = () => {
+      state.activeAlbumFilter = "";
+      renderLibrary();
+    };
+  }
+
+  // Auth & Sign Out
   const authBtn = document.getElementById("authSubmitBtn");
   if (authBtn) authBtn.onclick = handleSignIn;
 
   const signOutBtn = document.getElementById("signOutBtn");
   if (signOutBtn) signOutBtn.onclick = handleSignOut;
+
+  // Player Transport & Reactor Switch
+  const modeToggle = document.getElementById("modeReactorToggle");
+  if (modeToggle) {
+    modeToggle.onchange = () => {
+      if (modeToggle.checked) {
+        playRadioStation(state.currentRadio || RADIO_STATIONS[0]);
+      } else {
+        state.isRadioMode = false;
+        syncModeToggleUI(false);
+        const idx = state.currentIndex >= 0 ? state.currentIndex : 0;
+        if (state.songs.length > 0) playSongAtIndex(idx);
+      }
+    };
+  }
 
   const playBtn = document.getElementById("playPauseBtn");
   if (playBtn) playBtn.onclick = togglePlayPause;
@@ -1722,32 +1936,99 @@ function bindUIEvents() {
   const prevBtn = document.getElementById("prevBtn");
   if (prevBtn) prevBtn.onclick = playPrevTrack;
 
-  const seekBar = document.getElementById("seekBar");
-  if (seekBar) {
-    seekBar.oninput = () => {
-      if (audio.duration && !isNaN(audio.duration)) {
-        audio.currentTime = (Number(seekBar.value) / 100) * audio.duration;
+  const rew10 = document.getElementById("rew10Btn");
+  if (rew10) rew10.onclick = () => { if (!state.isRadioMode) audio.currentTime = Math.max(0, audio.currentTime - 10); };
+
+  const fwd10 = document.getElementById("fwd10Btn");
+  if (fwd10) fwd10.onclick = () => { if (!state.isRadioMode && audio.duration) audio.currentTime = Math.min(audio.duration, audio.currentTime + 10); };
+
+  const seekSlider = document.getElementById("seekSlider");
+  if (seekSlider) {
+    seekSlider.oninput = () => {
+      if (!state.isRadioMode && audio.duration && !isNaN(audio.duration)) {
+        audio.currentTime = (Number(seekSlider.value) / 100) * audio.duration;
       }
     };
   }
 
-  const boostSlider = document.getElementById("volumeBoostSlider");
-  const boostLabel = document.getElementById("volumeBoostLabel");
-  if (boostSlider) {
-    boostSlider.oninput = () => {
-      initWebAudioPipeline();
-      const val = Number(boostSlider.value);
-      if (state.gainNode) state.gainNode.gain.value = val / 100;
-      if (boostLabel) boostLabel.textContent = `${val}%`;
+  // Utility Row: Volume Drawer, Loop, Shuffle, Favorite, Offline Save
+  const volToggle = document.getElementById("volToggleBtn");
+  const volDrawer = document.getElementById("volumeDrawer");
+  if (volToggle && volDrawer) {
+    volToggle.onclick = () => volDrawer.classList.toggle("hidden");
+  }
+
+  const volSlider = document.getElementById("volSlider");
+  const volVal = document.getElementById("volVal");
+  if (volSlider) {
+    volSlider.oninput = () => {
+      const v = Number(volSlider.value);
+      audio.volume = v / 100;
+      if (volVal) volVal.textContent = `${v}%`;
     };
   }
 
-  const prefBtn = document.getElementById("openPrefModalBtn");
-  if (prefBtn) prefBtn.onclick = showPreferenceModal;
+  const boostSlider = document.getElementById("boostSlider");
+  const boostVal = document.getElementById("boostVal");
+  if (boostSlider) {
+    boostSlider.oninput = () => {
+      initWebAudioPipeline();
+      const v = Number(boostSlider.value);
+      if (state.gainNode) state.gainNode.gain.value = v / 100;
+      if (boostVal) boostVal.textContent = `${v}%`;
+    };
+  }
 
-  const syncBtn = document.getElementById("syncDriveBtn");
-  if (syncBtn) syncBtn.onclick = triggerDriveSync;
+  const loopBtn = document.getElementById("loopBtn");
+  if (loopBtn) {
+    loopBtn.onclick = () => {
+      state.repeat = !state.repeat;
+      loopBtn.classList.toggle("active", state.repeat);
+      showToast(state.repeat ? "Repeat ON" : "Repeat OFF");
+    };
+  }
 
+  const shuffleBtn = document.getElementById("shuffleBtn");
+  if (shuffleBtn) {
+    shuffleBtn.onclick = () => {
+      state.shuffle = !state.shuffle;
+      shuffleBtn.classList.toggle("active", state.shuffle);
+      showToast(state.shuffle ? "Shuffle ON" : "Shuffle OFF");
+    };
+  }
+
+  const favBtn = document.getElementById("favBtn");
+  if (favBtn) {
+    favBtn.onclick = () => {
+      const cur = state.songs[state.currentIndex];
+      if (cur) toggleFavorite(cur.id);
+    };
+  }
+
+  const offlineBtn = document.getElementById("offlineBtn");
+  if (offlineBtn) {
+    offlineBtn.onclick = async () => {
+      const cur = state.songs[state.currentIndex];
+      if (!cur || !cur.fileId) return;
+      if (state.manualOfflineIds.has(cur.fileId)) {
+        state.manualOfflineIds.delete(cur.fileId);
+        saveManualOfflinePrefs();
+        await deleteFromOfflineDB(cur.fileId, true);
+        updateUtilityStates(cur);
+        renderLibrary();
+        showToast("Removed from offline");
+      } else {
+        state.manualOfflineIds.add(cur.fileId);
+        saveManualOfflinePrefs();
+        await fetchDriveAudioBlobUrl(cur).catch(() => {});
+        updateUtilityStates(cur);
+        renderLibrary();
+        showToast("Saved for offline playback");
+      }
+    };
+  }
+
+  // Search & Quick Resync
   const searchInput = document.getElementById("searchInput");
   if (searchInput) {
     searchInput.oninput = () => {
@@ -1756,37 +2037,108 @@ function bindUIEvents() {
     };
   }
 
-  document.querySelectorAll("[data-tab]").forEach(btn => {
-    btn.onclick = () => {
-      const target = btn.dataset.tab;
-      state.activeTab = target;
-      document.querySelectorAll("[data-tab]").forEach(b => b.classList.toggle("active", b === btn));
-      document.querySelectorAll(".tab-view").forEach(v => {
-        v.style.display = v.id === `view-${target}` ? "block" : "none";
+  const resyncBtn = document.getElementById("resyncQuickBtn");
+  if (resyncBtn) {
+    resyncBtn.onclick = () => {
+      localStorage.removeItem("admusic_cached_songs_v57");
+      loadSongs();
+      showToast("Refreshing library...");
+    };
+  }
+
+  // Equalizer & Sound Effects
+  renderEqualizerUI();
+
+  const eqToggle = document.getElementById("eqMasterToggle");
+  if (eqToggle) {
+    eqToggle.onchange = () => {
+      state.eqEnabled = eqToggle.checked;
+      document.querySelectorAll(".eq-band").forEach((s, i) => {
+        if (state.eqFilters[i]) state.eqFilters[i].gain.value = state.eqEnabled ? Number(s.value) : 0;
       });
     };
-  });
+  }
 
-  document.querySelectorAll("[data-subtab]").forEach(btn => {
+  document.querySelectorAll(".eq-preset-btn").forEach(btn => {
     btn.onclick = () => {
-      state.librarySubTab = btn.dataset.subtab;
-      document.querySelectorAll("[data-subtab]").forEach(b => b.classList.toggle("active", b === btn));
-      renderLibrary();
+      document.querySelectorAll(".eq-preset-btn").forEach(b => b.classList.toggle("active", b === btn));
+      applyEqGains(EQ_PRESETS[btn.dataset.preset] || EQ_PRESETS.normal);
     };
   });
 
-  const playerFavBtn = document.getElementById("playerFavBtn");
-  if (playerFavBtn) {
-    playerFavBtn.onclick = () => {
-      const cur = state.songs[state.currentIndex];
-      if (cur) toggleFavorite(cur.id);
+  document.querySelectorAll(".ac-btn").forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll(".ac-btn").forEach(b => b.classList.toggle("active", b === btn));
+      applyEqGains(ACOUSTIC_MODES[btn.dataset.ac] || ACOUSTIC_MODES.pure);
+    };
+  });
+
+  const tempoSlider = document.getElementById("tempoSlider");
+  const tempoVal = document.getElementById("tempoVal");
+  if (tempoSlider) {
+    tempoSlider.oninput = () => {
+      const v = Number(tempoSlider.value);
+      audio.playbackRate = v;
+      if (tempoVal) tempoVal.textContent = `${v.toFixed(2)}x`;
     };
   }
 
-  const eqPresetSel = document.getElementById("eqPresetSelect");
-  if (eqPresetSel) {
-    eqPresetSel.onchange = () => applyEqPreset(eqPresetSel.value);
+  const compSlider = document.getElementById("compSlider");
+  const compVal = document.getElementById("compVal");
+  if (compSlider) {
+    compSlider.oninput = () => {
+      initWebAudioPipeline();
+      const v = Number(compSlider.value);
+      if (state.compNode) state.compNode.ratio.value = Math.max(1, v * 1.5);
+      if (compVal) compVal.textContent = String(v);
+    };
   }
 
-  renderEqualizerUI();
+  // Settings Toggles, Accent Dots, Clear Offline, Upload & Admin Controls
+  const clearOffBtn = document.getElementById("clearOfflineBtn");
+  if (clearOffBtn) clearOffBtn.onclick = clearAllOfflineDB;
+
+  const preloadTog = document.getElementById("preloadToggle");
+  if (preloadTog) preloadTog.onchange = () => { state.preloadEnabled = preloadTog.checked; };
+
+  const silenceTog = document.getElementById("silenceSkipToggle");
+  if (silenceTog) silenceTog.onchange = () => { state.silenceSkipEnabled = silenceTog.checked; };
+
+  document.querySelectorAll(".theme-dots .dot").forEach(dot => {
+    dot.onclick = () => {
+      const c = dot.dataset.color;
+      document.documentElement.style.setProperty("--accent", c);
+      localStorage.setItem("admusic_accent", c);
+    };
+  });
+
+  const uploadBtn = document.getElementById("uploadSongBtn");
+  if (uploadBtn) uploadBtn.onclick = handleSongUpload;
+
+  const syncBtn = document.getElementById("syncDriveBtn");
+  if (syncBtn) syncBtn.onclick = triggerDriveSync;
+
+  const genCodeBtn = document.getElementById("genCodeBtn");
+  if (genCodeBtn) {
+    genCodeBtn.onclick = async () => {
+      const customCode = (document.getElementById("newCodeInput")?.value || "").trim().toUpperCase();
+      const role = document.getElementById("newCodeRole")?.value || "USER";
+      const code = customCode || ("AD-" + Math.random().toString(36).slice(2, 8).toUpperCase());
+      await fetch(GAS_WEBAPP_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "manageCode",
+          subAction: "CREATE",
+          email: state.user.email,
+          code,
+          role,
+          maxUses: 1
+        })
+      });
+      document.getElementById("newCodeInput").value = "";
+      showToast(`Code generated: ${code}`);
+      loadAdminData();
+    };
+  }
 }
