@@ -1,15 +1,11 @@
 /**
- * AD Music PWA — Clean Modular Engine (v4.6 + 26 FM Stations + Reactor Mode Switch)
+ * AD Music PWA — Clean Modular Engine (v4.7 + 26 FM Stations + Reactor Mode Switch + Auto Version Badge)
  * Features: .webm + .webp fast rendering, 100-200% Auto-Unlock Boost, RAM Preload (Next 2),
  * Smart 2s Silence Auto-Skip, 10-Band Web Audio EQ, Quota-Safe LocalStorage, Admin Controls, Live FM Radio
  */
 
 const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbwSr-j8h-BR8mgzU2c-9K0yuLokz7qcTAV8uxsW3ih8XLOADPCamdIg6OxIt7sNsZqQ/exec";
-// Is existing line ke THEEK NEECHE paste karein:
-const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbwSr-j8h-BR8mgzU2c-9K0yuLokz7qcTAV8uxsW3ih8XLOADPCamdIg6OxIt7sNsZqQ/exec";
-
-// NAYA CODE:
-const APP_VERSION = "v4.6 (26 FM + Reactor)";
+const APP_VERSION = "v4.7 (26 FM + Reactor)";
 
 const DEFAULT_RADIOS = [
   { id: "rad_1", name: "Radio City Hindi", genre: "Bollywood Hindi", streamUrl: "https://stream.zeno.fm/9phrkb1e3v8uv", active: true },
@@ -56,14 +52,13 @@ const state = {
   offlineIds: new Set(JSON.parse(localStorage.getItem("admusic_offline_ids") || "[]")),
   subTab: "all",
   selectedAlbum: null,
-  blobCache: new Map(), // RAM cache for next 2 tracks
+  blobCache: new Map(),
   silenceCounter: 0
 };
 
-// Audio & Web Audio DSP Nodes
 const audio = new Audio();
 audio.crossOrigin = "anonymous";
-const radioAudio = new Audio(); // Dedicated clean audio engine for Live FM Radio
+const radioAudio = new Audio();
 
 let audioCtx, sourceNode, gainNode, compressorNode, analyserNode;
 const eqFilters = [];
@@ -82,6 +77,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initEQUI();
   bindEvents();
   renderRadioList();
+  ensureVersionDisplay();
   const savedAccent = localStorage.getItem("admusic_accent");
   if (savedAccent) setAccentColor(savedAccent);
 
@@ -92,6 +88,21 @@ document.addEventListener("DOMContentLoaded", () => {
     loadSongs();
   }
 });
+
+function ensureVersionDisplay() {
+  let verEl = document.getElementById("appVersionBadge");
+  if (!verEl) {
+    const signOutBtn = document.getElementById("signOutBtn");
+    if (signOutBtn && signOutBtn.parentElement) {
+      const row = document.createElement("div");
+      row.style.cssText = "margin-top:12px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.08); display:flex; justify-content:space-between; align-items:center; font-size:12px; color:#94a3b8;";
+      row.innerHTML = `<span>App Version</span><strong id="appVersionBadge" style="color:var(--accent, #14b8a6); letter-spacing:0.5px;">${APP_VERSION}</strong>`;
+      signOutBtn.parentElement.insertAdjacentElement("afterend", row);
+      return;
+    }
+  }
+  if (verEl) verEl.textContent = APP_VERSION;
+}
 
 function initAudioGraph() {
   if (audioCtx) return;
@@ -255,7 +266,6 @@ async function playSongAtIndex(idx) {
   initAudioGraph();
   if (audioCtx.state === "suspended") await audioCtx.resume();
 
-  // Stop radio cleanly
   radioAudio.pause();
   radioAudio.src = "";
 
@@ -533,8 +543,6 @@ async function saveCurrentOffline() {
     localStorage.setItem("admusic_offline_ids", JSON.stringify([...state.offlineIds]));
     updateUtilityStates(song);
     updateOfflineCount();
-    const verEl = document.getElementById("appVersionBadge");
-  if (verEl) verEl.textContent = APP_VERSION;
     showToast("Saved offline!");
   } catch (e) {
     showToast("Offline save failed");
@@ -741,7 +749,6 @@ function bindEvents() {
   document.getElementById("searchInput").oninput = renderLibrary;
   document.getElementById("resyncQuickBtn").onclick = loadSongs;
 
-  // Mutual Exclusion Reactor Switch (Left = Music Player, Right = Live FM Radio)
   const reactorToggle = document.getElementById("modeReactorToggle");
   if (reactorToggle) {
     reactorToggle.onchange = () => {
@@ -1012,6 +1019,7 @@ function renderProfile() {
   document.getElementById("profRoleBadge").textContent = state.user.role;
   document.getElementById("adminSection").classList.toggle("hidden", state.user.role !== "ADMIN");
   updateOfflineCount();
+  ensureVersionDisplay();
 }
 
 function updateOfflineCount() {
