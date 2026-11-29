@@ -1,39 +1,49 @@
 /**
- * AD Music PWA — Clean Modular Engine (v4.7 + 26 FM Stations + Reactor Mode Switch + Auto Version Badge)
+ * AD Music PWA — Clean Modular Engine (v4.8 + 36 FM Stations + Local Thumbnails + Auto-Skip + Info Banner)
  * Features: .webm + .webp fast rendering, 100-200% Auto-Unlock Boost, RAM Preload (Next 2),
  * Smart 2s Silence Auto-Skip, 10-Band Web Audio EQ, Quota-Safe LocalStorage, Admin Controls, Live FM Radio
  */
 
 const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbwSr-j8h-BR8mgzU2c-9K0yuLokz7qcTAV8uxsW3ih8XLOADPCamdIg6OxIt7sNsZqQ/exec";
-const APP_VERSION = "v4.7 (26 FM + Reactor)";
+const APP_VERSION = "v4.8 (36 FM + Auto-Skip)";
 
 const DEFAULT_RADIOS = [
-  { id: "rad_1", name: "Radio City Hindi", genre: "Bollywood Hindi", streamUrl: "https://stream.zeno.fm/9phrkb1e3v8uv", active: true },
-  { id: "rad_2", name: "Radio Mirchi 98.3 FM", genre: "Bollywood Chartbusters", streamUrl: "https://stream.zeno.fm/wgaznsmt92quv", active: true },
-  { id: "rad_3", name: "Ishq FM", genre: "Bollywood Romantic", streamUrl: "https://drive.uber.radio/uber/bollywoodlove/icecast.audio", active: true },
-  { id: "rad_4", name: "AIR FM Rainbow Delhi", genre: "Hindi & Bollywood", streamUrl: "https://radioindia.net/in/fmrainbowdelhi/icecast.audio", active: true },
-  { id: "rad_5", name: "AIR FM Gold Delhi", genre: "Hindi News & Hits", streamUrl: "https://new.radiosolo.ru/in/fmgolddelhi/icecast.audio", active: true },
-  { id: "rad_6", name: "90s Bollywood Retro", genre: "Evergreen Old Hits", streamUrl: "https://stream.zeno.fm/f3wvbbqmdg8uv", active: true },
-  { id: "rad_7", name: "Red FM / Desi Hits", genre: "Non-Stop Hindi", streamUrl: "https://stream.zeno.fm/0r0xa792kwzuv", active: true },
-  { id: "rad_8", name: "Bangla Live FM", genre: "Bengali Hits", streamUrl: "https://stream.zeno.fm/dbstwo3dvhhtv", active: true },
-  { id: "rad_9", name: "Tamil FM", genre: "Tamil Hits", streamUrl: "https://radios.crabdance.com:8002/5", active: true },
-  { id: "rad_10", name: "Suryan FM", genre: "Tamil Chartbusters", streamUrl: "https://radios.crabdance.com:8002/2", active: true },
-  { id: "rad_11", name: "94.3 Club FM", genre: "Malayalam Hits", streamUrl: "https://strw3.openstream.co/1452", active: true },
-  { id: "rad_12", name: "Mohammed Rafi Radio", genre: "Retro Legend", streamUrl: "https://stream.zeno.fm/2xx62x8ztm0uv", active: true },
-  { id: "rad_13", name: "Kishore Kumar Radio", genre: "Retro Legend", streamUrl: "https://stream.zeno.fm/0ghtfp8ztm0uv", active: true },
-  { id: "rad_14", name: "Radio Lata Mangeshkar", genre: "Retro Legend", streamUrl: "https://stream.zeno.fm/87xam8pf7tzuv", active: true },
-  { id: "rad_15", name: "Hits Of Bollywood", genre: "Bollywood Hits", streamUrl: "https://stream.zeno.fm/a2gyqzwpwfeuv", active: true },
-  { id: "rad_16", name: "New Hits of Bollywood", genre: "Latest Bollywood", streamUrl: "https://stream.zeno.fm/rqqps6cbe3quv", active: true },
-  { id: "rad_17", name: "Radio Hungama Evergreen Bollywood", genre: "Evergreen Hindi", streamUrl: "https://server.mixify.in:8010/radio.mp3", active: true },
-  { id: "rad_18", name: "Non Stop Hindi Radio", genre: "Bollywood Non-Stop", streamUrl: "https://s5.voscast.com:8217/stream", active: true },
-  { id: "rad_19", name: "Radio Hungama 90s Once Again", genre: "90s Bollywood", streamUrl: "https://stream.zeno.fm/rm4i9pdex3cuv", active: true },
-  { id: "rad_20", name: "Radio Retro Bollywood", genre: "Retro Hits", streamUrl: "https://stream.zeno.fm/g372rxef798uv", active: true },
-  { id: "rad_21", name: "Bollywood Radio and Beyond", genre: "Bollywood & Indie", streamUrl: "https://s6.yesstreaming.net/proxy/john1237?mp=/live", active: true },
-  { id: "rad_22", name: "Hindi Desi Bollywood Evergreen Hits", genre: "Evergreen Hits", streamUrl: "https://cast2.asurahosting.com/proxy/hindides/stream", active: true },
-  { id: "rad_23", name: "Hindi Desi Bollywood Evergreen Hits - Ch 2", genre: "Evergreen Hits Ch 2", streamUrl: "https://eu1.reliastream.com/proxy/hindi?mp=/stream", active: true },
-  { id: "rad_24", name: "Telugu NRI Radio", genre: "Telugu Hits", streamUrl: "https://cast5.asurahosting.com:2199/proxy/telugunr?mp=/stream", active: true },
-  { id: "rad_25", name: "Kiss FM", genre: "English / Pop", streamUrl: "https://srv02.onlineradio.voaplus.com/kissfm", active: true },
-  { id: "rad_26", name: "Gold FM Live", genre: "Classic English Hits", streamUrl: "https://radio.lotustechnologieslk.net:2020/stream/goldfmgarden", active: true }
+  { id: "rad_1", name: "Radio City Hindi", genre: "Bollywood • 96 Kbps", streamUrl: "https://stream.zeno.fm/9phrkb1e3v8uv", info: "Rag Rag Mein Daude City • Mumbai (Est. 2001) • Non-stop Bollywood & RJ shows.", active: true },
+  { id: "rad_2", name: "Radio Mirchi 98.3 FM", genre: "98.3 FM • Bollywood Hits", streamUrl: "https://stream.zeno.fm/wgaznsmt92quv", info: "Mirchi It's Hot! • Mumbai (Est. 2001) • Mirchi Top 20, Murga & Bollywood chartbusters.", active: true },
+  { id: "rad_3", name: "Ishq FM", genre: "104.8 FM • Romantic Bollywood", streamUrl: "https://drive.uber.radio/uber/bollywoodlove/icecast.audio", info: "Mumbai (Est. 2016) • Pure Bollywood romantic & love songs 24/7.", active: true },
+  { id: "rad_4", name: "AIR FM Rainbow Delhi", genre: "107.1 FM • Pop & Classics", streamUrl: "https://radioindia.net/in/fmrainbowdelhi/icecast.audio", info: "Musically Yours • New Delhi (Est. 1993) • Akashvani Hindi, English & regional hits.", active: true },
+  { id: "rad_5", name: "AIR FM Gold Delhi", genre: "100.1 FM • Retro & News", streamUrl: "https://new.radiosolo.ru/in/fmgolddelhi/icecast.audio", info: "Khara Sona • New Delhi (Est. 2001) • Old Bollywood classics, golden hits & hourly news.", active: true },
+  { id: "rad_6", name: "90s Bollywood Retro", genre: "Web Radio • 90s Evergreen", streamUrl: "https://stream.zeno.fm/f3wvbbqmdg8uv", info: "Golden Era 90s • Handpicked melodic Bollywood tracks from the 1990s.", active: true },
+  { id: "rad_7", name: "Red FM 93.5", genre: "93.5 FM • 64 Kbps", streamUrl: "https://stream.zeno.fm/0r0xa792kwzuv", info: "Bajaate Raho! • New Delhi (Est. 2009) • Superhits Bollywood, rock, dance & RJ talk.", active: true },
+  { id: "rad_8", name: "Bangla Live FM", genre: "Web Radio • Bengali Hits", streamUrl: "https://stream.zeno.fm/dbstwo3dvhhtv", info: "Kolkata & Global • Non-stop Bengali modern hits & evergreen melodies.", active: true },
+  { id: "rad_9", name: "Radio City Tamil", genre: "Web Radio • 64 Kbps", streamUrl: "https://radios.crabdance.com:8002/5", info: "Planet Radio City • Chennai (Est. 2001) • Kollywood chartbusters & Tamil hits.", active: true },
+  { id: "rad_10", name: "Suryan FM 93.5", genre: "93.5 FM • Tamil & Folk", streamUrl: "https://radios.crabdance.com:8002/2", info: "Are Your Ears Tuned In? • Chennai (Est. 2012) • Sun Group's top Tamil & pop hits.", active: true },
+  { id: "rad_11", name: "94.3 Club FM", genre: "94.3 FM • Malayalam", streamUrl: "https://strw3.openstream.co/1452", info: "Kerala's No.1 FM • Thiruvananthapuram (Est. 2008) • Award-winning Malayalam pop & club hits.", active: true },
+  { id: "rad_12", name: "Mohammed Rafi Radio", genre: "Web Radio • Retro Legend", streamUrl: "https://stream.zeno.fm/2xx62x8ztm0uv", info: "Golden Voice Tribute • 24/7 timeless classics sung by Padma Shri Mohammed Rafi.", active: true },
+  { id: "rad_13", name: "Kishore Kumar Radio", genre: "Web Radio • Retro Legend", streamUrl: "https://stream.zeno.fm/0ghtfp8ztm0uv", info: "Evergreen Maestro • Non-stop romantic, yodeling & soulful hits of Kishore Da.", active: true },
+  { id: "rad_14", name: "Radio Lata Mangeshkar", genre: "Web Radio • 128 Kbps", streamUrl: "https://stream.zeno.fm/87xam8pf7tzuv", info: "Nightingale of India • Melodious Hindi & Marathi classics of Lata Didi.", active: true },
+  { id: "rad_15", name: "Hits Of Bollywood", genre: "Web Radio • 128 Kbps", streamUrl: "https://stream.zeno.fm/a2gyqzwpwfeuv", info: "India • 24/7 curated mix of popular new and classic Hindi cinema songs.", active: true },
+  { id: "rad_16", name: "New Hits of Bollywood", genre: "Web Radio • 128 Kbps", streamUrl: "https://stream.zeno.fm/rqqps6cbe3quv", info: "Est. 2017 • Fresh Bollywood releases, trending soundtracks & latest chart-toppers.", active: true },
+  { id: "rad_17", name: "Radio Hungama Evergreen Bollywood", genre: "Web Radio • 96 Kbps", streamUrl: "https://server.mixify.in:8010/radio.mp3", info: "Hungama Mumbai (Est. 2009) • Soulful evergreen Hindi hits from golden decades.", active: true },
+  { id: "rad_18", name: "Non Stop Hindi Radio", genre: "Web Radio • 64 Kbps", streamUrl: "https://s5.voscast.com:8217/stream", info: "India • Back-to-back Bollywood hits with minimal interruptions.", active: true },
+  { id: "rad_19", name: "Radio Hungama 90s Once Again", genre: "Web Radio • 96 Kbps", streamUrl: "https://stream.zeno.fm/rm4i9pdex3cuv", info: "Hungama Mumbai (Est. 2009) • Relive the magic of 90s Bollywood romance & beats.", active: true },
+  { id: "rad_20", name: "Radio Retro Bollywood", genre: "Web Radio • 128 Kbps", streamUrl: "https://stream.zeno.fm/g372rxef798uv", info: "Hit Music on Hit Station • Gulbarga, India • Heart-touching 80s, 90s & 2000s hits.", active: true },
+  { id: "rad_21", name: "Bollywood Radio and Beyond", genre: "Web Radio • 128 Kbps", streamUrl: "https://s6.yesstreaming.net/proxy/john1237?mp=/live", info: "Greensboro, USA (Est. 2010) • Classic Indian Hindi hits blended with English favorites.", active: true },
+  { id: "rad_22", name: "Hindi Desi Bollywood Evergreen Hits", genre: "Web Radio • Desi Classics", streamUrl: "https://cast2.asurahosting.com/proxy/hindides/stream", info: "Channel 1 • Non-stop desi Bollywood oldies & nostalgic melodies.", active: true },
+  { id: "rad_23", name: "Hindi Desi Bollywood Evergreen Hits - Ch 2", genre: "Web Radio • Desi Classics", streamUrl: "https://eu1.reliastream.com/proxy/hindi?mp=/stream", info: "Channel 2 • Alternate stream of timeless Hindi cinema & retro gems.", active: true },
+  { id: "rad_24", name: "Telugu NRI Radio", genre: "Web Radio • Tollywood", streamUrl: "https://cast5.asurahosting.com:2199/proxy/telugunr?mp=/stream", info: "Global Telugu • Tollywood superhits, melodies & cultural programs.", active: true },
+  { id: "rad_25", name: "Kiss FM", genre: "Web Radio • English & Pop", streamUrl: "https://srv02.onlineradio.voaplus.com/kissfm", info: "International Pop • Top English chart hits, dance & global countdowns.", active: true },
+  { id: "rad_26", name: "Gold FM Live", genre: "93.0 FM • 96 Kbps", streamUrl: "https://radio.lotustechnologieslk.net:2020/stream/goldfmgarden", info: "Sri Lanka's Number 1 • Colombo (Est. 1998) • Classic English retro & disco hits.", active: true },
+  { id: "rad_27", name: "Radio Namkin", genre: "Web Radio • 128 Kbps", streamUrl: "https://stream-19.zeno.fm/84h7fsbaqv5tv", info: "Mumbai (Est. 2015) • Crisp collection of classic & old Bollywood melodies.", active: true },
+  { id: "rad_28", name: "Radio Olive Retro", genre: "106.3 FM • Bollywood Retro", streamUrl: "https://playerservices.streamtheworld.com/api/livestream-redirect/RADIO_OLIVE_RETRO_S03AAC.aac", info: "Doha, Qatar • 24/7 evergreen retro Hindi & nostalgic Bollywood tracks.", active: true },
+  { id: "rad_29", name: "Hindvani", genre: "91.5 FM • Hindi & Community", streamUrl: "https://edge.iono.fm/xice/129_medium.aac", info: "South Africa (Est. 1948) • Bollywood music, Indian culture & community radio.", active: true },
+  { id: "rad_30", name: "Radio Beat Retro", genre: "Web Radio • Tamil Retro", streamUrl: "https://listen.openstream.co/4732/audio", info: "Tamil Classics • Golden era Tamil cinema melodies & evergreen hits.", active: true },
+  { id: "rad_31", name: "Mirchi SA", genre: "Web Radio • Bollywood & Pop", streamUrl: "https://vm65162.streamerr.co/listen/mirchi/radio.mp3", info: "South Africa • Mix of trending Bollywood hits, English pop & global beats.", active: true },
+  { id: "rad_32", name: "Megazone South", genre: "Web Radio • Bollywood & Tamil", streamUrl: "https://vm65162.streamerr.co/listen/megazone_south/radio.mp3", info: "Megazone Network • High-energy Indian music, Tamil hits & Bollywood pop.", active: true },
+  { id: "rad_33", name: "CINA Radio 1650 AM", genre: "88.9 FM / 1650 AM • Punjabi & Hindi", streamUrl: "https://ice8.securenetsystems.net/CINA", info: "Mississauga, Canada (Est. 2008) • Punjabi, Hindi & Bengali hits, news & talk.", active: true },
+  { id: "rad_34", name: "Janvani 90.8 FM", genre: "90.8 FM • Malayalam Community", streamUrl: "https://radiosavre.com:8060/radio.mp3", info: "Kerala • Malayalam community programs, folk & Indian music.", active: true },
+  { id: "rad_35", name: "Humm FM", genre: "104.2 FM / 702 AM • Bollywood", streamUrl: "https://digitalstreams.mediaworks.nz/humm_net_icy", info: "Auckland, New Zealand (Est. 2002) • Non-stop Bollywood hits & Kiwi-Indian shows.", active: true },
+  { id: "rad_36", name: "Ente Radio", genre: "91.2 FM • Malayalam Community", streamUrl: "https://cast1.my-control-panel.com/proxy/enteradio/stream", info: "Kerala • Local Malayalam music, cultural talks & community broadcasts.", active: true }
 ];
 
 const state = {
@@ -45,6 +55,7 @@ const state = {
   lastSongIndex: 0,
   isRadioMode: false,
   radioIndex: -1,
+  radioSkipCount: 0,
   isPlaying: false,
   shuffle: false,
   loop: false,
@@ -266,6 +277,7 @@ async function playSongAtIndex(idx) {
   initAudioGraph();
   if (audioCtx.state === "suspended") await audioCtx.resume();
 
+  clearTimeout(window._radioLoadTimer);
   radioAudio.pause();
   radioAudio.src = "";
 
@@ -280,6 +292,10 @@ async function playSongAtIndex(idx) {
 
   document.getElementById("playerTitle").textContent = song.title;
   document.getElementById("playerArtist").textContent = `${song.artist} • ${cleanAlbumName(song.album)}`;
+
+  const infoBanner = document.getElementById("radioInfoBanner");
+  if (infoBanner) infoBanner.style.display = "none";
+
   updateCoverDisplay(song);
   updateUtilityStates(song);
   renderLibrary();
@@ -319,9 +335,15 @@ function updateCoverDisplay(song) {
     fb.style.display = "none";
     img.src = song.coverUrl;
     img.onerror = () => {
+      if (song.fallbackUrl && !img.dataset.triedFallback) {
+        img.dataset.triedFallback = "1";
+        img.src = song.fallbackUrl;
+        return;
+      }
       img.style.display = "none";
       fb.style.display = "flex";
     };
+    delete img.dataset.triedFallback;
   } else {
     img.style.display = "none";
     fb.style.display = "flex";
@@ -335,7 +357,7 @@ function setPlayingState(playing) {
   renderRadioList();
 }
 
-/* ==================== LIVE FM RADIO ENGINE & MODE SWITCH ==================== */
+/* ==================== LIVE FM RADIO ENGINE, AUTO-SKIP & THUMBNAILS ==================== */
 function syncModeSwitchUI(isRadio) {
   const toggle = document.getElementById("modeReactorToggle");
   const lblMusic = document.getElementById("modeLblMusic");
@@ -359,20 +381,27 @@ function renderRadioList() {
 
   box.innerHTML = "";
   list.forEach((rad, idx) => {
-    if (q && !rad.name.toLowerCase().includes(q) && !(rad.genre || "").toLowerCase().includes(q)) return;
+    if (q && !rad.name.toLowerCase().includes(q) && !(rad.genre || "").toLowerCase().includes(q) && !(rad.info || "").toLowerCase().includes(q)) return;
 
     const isActive = state.isRadioMode && state.radioIndex === idx;
+    const thumb = (rad.logoUrl || `radios/${rad.id}.webp`).trim();
+    const pngFallback = `radios/${rad.id}.png`;
+
     const row = document.createElement("div");
     row.className = "track-item" + (isActive ? " now-active" : "");
     row.style.cssText = `
-      display:flex; justify-content:space-between; align-items:center;
-      padding:11px 14px; border-radius:14px; cursor:pointer;
+      display:flex; justify-content:space-between; align-items:center; gap:12px;
+      padding:10px 14px; border-radius:14px; cursor:pointer;
       background:${isActive ? "rgba(168,85,247,0.18)" : "rgba(255,255,255,0.04)"};
       border:1px solid ${isActive ? "#a855f7" : "rgba(255,255,255,0.08)"};
     `;
+
+    const thumbHTML = `<img src="${thumb}" alt="" style="width:44px; height:44px; border-radius:10px; object-fit:cover; flex-shrink:0; background:#1e293b;" onerror="if(!this.dataset.triedPng){this.dataset.triedPng='1';this.src='${pngFallback}';}else{this.outerHTML='<div style=\\'width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,#7c3aed,#0d9488);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;\\'>📻</div>';}" />`;
+
     row.innerHTML = `
-      <div class="item-info">
-        <div class="item-title">📻 ${rad.name}</div>
+      ${thumbHTML}
+      <div class="item-info" style="flex:1; min-width:0;">
+        <div class="item-title" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${rad.name}</div>
         <div class="item-sub">${rad.genre || "Live FM"}</div>
       </div>
       <div class="item-actions">
@@ -384,15 +413,20 @@ function renderRadioList() {
   });
 }
 
-async function playRadioAtIndex(idx) {
+async function playRadioAtIndex(idx, isAutoSkip = false) {
   const list = state.radios.length ? state.radios : DEFAULT_RADIOS;
   if (!list.length) return;
+
+  if (!isAutoSkip) {
+    state.radioSkipCount = 0;
+  }
 
   const safeIdx = ((idx % list.length) + list.length) % list.length;
   const rad = list[safeIdx];
   const stream = rad.streamUrl || rad.url;
 
   audio.pause();
+  clearTimeout(window._radioLoadTimer);
 
   state.isRadioMode = true;
   state.radioIndex = safeIdx;
@@ -401,25 +435,73 @@ async function playRadioAtIndex(idx) {
   syncModeSwitchUI(true);
 
   document.getElementById("playerTitle").textContent = rad.name;
-  document.getElementById("playerArtist").textContent = `🔴 LIVE FM • ${rad.genre || "Radio"}`;
-  updateCoverDisplay({ title: "FM", coverUrl: rad.logoUrl || "logo.png" });
+  document.getElementById("playerArtist").textContent = `🟡 CONNECTING • ${rad.genre || "Radio"}`;
+
+  // Show short station bio/info on main Player screen
+  let infoBanner = document.getElementById("radioInfoBanner");
+  if (!infoBanner) {
+    infoBanner = document.createElement("div");
+    infoBanner.id = "radioInfoBanner";
+    infoBanner.style.cssText = `
+      margin: 8px auto 2px; max-width: 92%; padding: 6px 12px;
+      border-radius: 10px; font-size: 11.5px; line-height: 1.4;
+      color: #cbd5e1; background: rgba(168, 85, 247, 0.12);
+      border: 1px solid rgba(168, 85, 247, 0.28); text-align: center;
+    `;
+    document.getElementById("playerArtist").insertAdjacentElement("afterend", infoBanner);
+  }
+  infoBanner.textContent = rad.info || `${rad.genre || "Live FM"} • Streaming Live`;
+  infoBanner.style.display = "block";
+
+  updateCoverDisplay({
+    title: rad.name,
+    coverUrl: rad.logoUrl || `radios/${rad.id}.webp`,
+    fallbackUrl: `radios/${rad.id}.png`
+  });
 
   const volSlider = document.getElementById("volSlider");
   radioAudio.volume = volSlider ? Number(volSlider.value) / 100 : 1;
 
   radioAudio.src = stream;
-
   renderLibrary();
   renderRadioList();
   switchTab("playerTab");
 
+  // 6-second timeout auto-skip if stream hangs
+  window._radioLoadTimer = setTimeout(() => {
+    if (state.isRadioMode && state.radioIndex === safeIdx && radioAudio.paused) {
+      triggerNextRadioAutoSkip(rad.name, safeIdx);
+    }
+  }, 6000);
+
   try {
     await radioAudio.play();
+    clearTimeout(window._radioLoadTimer);
+    state.radioSkipCount = 0;
+    document.getElementById("playerArtist").textContent = `🔴 LIVE FM • ${rad.genre || "Radio"}`;
     setPlayingState(true);
   } catch (e) {
+    clearTimeout(window._radioLoadTimer);
     setPlayingState(false);
-    showToast(`${rad.name} offline — tap Next ⏭`);
+    triggerNextRadioAutoSkip(rad.name, safeIdx);
   }
+}
+
+function triggerNextRadioAutoSkip(failedName, failedIdx) {
+  if (!state.isRadioMode) return;
+  const list = state.radios.length ? state.radios : DEFAULT_RADIOS;
+  state.radioSkipCount = (state.radioSkipCount || 0) + 1;
+
+  if (state.radioSkipCount >= list.length) {
+    state.radioSkipCount = 0;
+    setPlayingState(false);
+    document.getElementById("playerArtist").textContent = "⚠️ Check Internet Connection";
+    showToast("All stations unreachable — check internet");
+    return;
+  }
+
+  showToast(`${failedName} offline — skipping next ⏭`);
+  playRadioAtIndex(failedIdx + 1, true);
 }
 
 /* ==================== ALBUMS (SHORT UNIQUE NAMES) & LIBRARY RENDER ==================== */
@@ -749,6 +831,31 @@ function bindEvents() {
   document.getElementById("searchInput").oninput = renderLibrary;
   document.getElementById("resyncQuickBtn").onclick = loadSongs;
 
+  const radioSearch = document.getElementById("radioSearchInput");
+  if (radioSearch) radioSearch.oninput = renderRadioList;
+
+  radioAudio.onerror = () => {
+    if (state.isRadioMode && state.radioIndex >= 0) {
+      clearTimeout(window._radioLoadTimer);
+      const list = state.radios.length ? state.radios : DEFAULT_RADIOS;
+      const rad = list[state.radioIndex];
+      triggerNextRadioAutoSkip(rad ? rad.name : "Station", state.radioIndex);
+    }
+  };
+
+  radioAudio.onplaying = () => {
+    clearTimeout(window._radioLoadTimer);
+    state.radioSkipCount = 0;
+    if (state.isRadioMode && state.radioIndex >= 0) {
+      const list = state.radios.length ? state.radios : DEFAULT_RADIOS;
+      const rad = list[state.radioIndex];
+      if (rad) {
+        document.getElementById("playerArtist").textContent = `🔴 LIVE FM • ${rad.genre || "Radio"}`;
+      }
+      setPlayingState(true);
+    }
+  };
+
   const reactorToggle = document.getElementById("modeReactorToggle");
   if (reactorToggle) {
     reactorToggle.onchange = () => {
@@ -757,9 +864,12 @@ function bindEvents() {
         const targetRad = state.radioIndex >= 0 ? state.radioIndex : 0;
         playRadioAtIndex(targetRad);
       } else {
+        clearTimeout(window._radioLoadTimer);
         radioAudio.pause();
         radioAudio.src = "";
         state.isRadioMode = false;
+        const infoBanner = document.getElementById("radioInfoBanner");
+        if (infoBanner) infoBanner.style.display = "none";
         if (state.songs.length) {
           playSongAtIndex(state.lastSongIndex >= 0 ? state.lastSongIndex : 0);
         } else {
@@ -777,6 +887,7 @@ function bindEvents() {
       if (radioAudio.paused) {
         radioAudio.play().then(() => setPlayingState(true));
       } else {
+        clearTimeout(window._radioLoadTimer);
         radioAudio.pause();
         setPlayingState(false);
       }
