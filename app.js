@@ -1,17 +1,18 @@
 /**
- * AD Music PWA — Clean Modular Engine (v4.9 + 36 FM Stations + Root Multi-Format Thumbnails + Auto-Skip + Info Banner)
+ * AD Music PWA — Clean Modular Engine (v5.0 + 360° Visualizer + Animated Status Dots + 36 FM + Hide/Restore)
  * Features: .webm + .webp fast rendering, 100-200% Auto-Unlock Boost, RAM Preload (Next 2),
  * Smart 2s Silence Auto-Skip, 10-Band Web Audio EQ, Quota-Safe LocalStorage, Admin Controls, Live FM Radio
  */
 
 const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbwSr-j8h-BR8mgzU2c-9K0yuLokz7qcTAV8uxsW3ih8XLOADPCamdIg6OxIt7sNsZqQ/exec";
-const APP_VERSION = "v4.9 (36 FM + Multi-Thumb)";
+const APP_VERSION = "v5.0 (360° Vis + 36 FM)";
 
 const DEFAULT_RADIOS = [
   { id: "rad_1", name: "Radio City Hindi", genre: "Bollywood • 96 Kbps", streamUrl: "https://stream.zeno.fm/9phrkb1e3v8uv", info: "Rag Rag Mein Daude City • Mumbai (Est. 2001) • Non-stop Bollywood & RJ shows.", active: true },
   { id: "rad_2", name: "Radio Mirchi 98.3 FM", genre: "98.3 FM • Bollywood Hits", streamUrl: "https://stream.zeno.fm/wgaznsmt92quv", info: "Mirchi It's Hot! • Mumbai (Est. 2001) • Mirchi Top 20, Murga & Bollywood chartbusters.", active: true },
   { id: "rad_3", name: "Ishq FM", genre: "104.8 FM • Romantic Bollywood", streamUrl: "https://drive.uber.radio/uber/bollywoodlove/icecast.audio", info: "Mumbai (Est. 2016) • Pure Bollywood romantic & love songs 24/7.", active: true },
-   { id: "rad_5", name: "AIR FM Gold Delhi", genre: "100.1 FM • Retro & News", streamUrl: "https://new.radiosolo.ru/in/fmgolddelhi/icecast.audio", info: "Khara Sona • New Delhi (Est. 2001) • Old Bollywood classics, golden hits & hourly news.", active: true },
+  { id: "rad_4", name: "AIR FM Rainbow Delhi", genre: "107.1 FM • Pop & Classics", streamUrl: "https://radioindia.net/in/fmrainbowdelhi/icecast.audio", info: "Musically Yours • New Delhi (Est. 1993) • Akashvani Hindi, English & regional hits.", active: true },
+  { id: "rad_5", name: "AIR FM Gold Delhi", genre: "100.1 FM • Retro & News", streamUrl: "https://new.radiosolo.ru/in/fmgolddelhi/icecast.audio", info: "Khara Sona • New Delhi (Est. 2001) • Old Bollywood classics, golden hits & hourly news.", active: true },
   { id: "rad_6", name: "90s Bollywood Retro", genre: "Web Radio • 90s Evergreen", streamUrl: "https://stream.zeno.fm/f3wvbbqmdg8uv", info: "Golden Era 90s • Handpicked melodic Bollywood tracks from the 1990s.", active: true },
   { id: "rad_7", name: "Red FM 93.5", genre: "93.5 FM • 64 Kbps", streamUrl: "https://stream.zeno.fm/0r0xa792kwzuv", info: "Bajaate Raho! • New Delhi (Est. 2009) • Superhits Bollywood, rock, dance & RJ talk.", active: true },
   { id: "rad_8", name: "Bangla Live FM", genre: "Web Radio • Bengali Hits", streamUrl: "https://stream.zeno.fm/dbstwo3dvhhtv", info: "Kolkata & Global • Non-stop Bengali modern hits & evergreen melodies.", active: true },
@@ -28,7 +29,8 @@ const DEFAULT_RADIOS = [
   { id: "rad_19", name: "Radio Hungama 90s Once Again", genre: "Web Radio • 96 Kbps", streamUrl: "https://stream.zeno.fm/rm4i9pdex3cuv", info: "Hungama Mumbai (Est. 2009) • Relive the magic of 90s Bollywood romance & beats.", active: true },
   { id: "rad_20", name: "Radio Retro Bollywood", genre: "Web Radio • 128 Kbps", streamUrl: "https://stream.zeno.fm/g372rxef798uv", info: "Hit Music on Hit Station • Gulbarga, India • Heart-touching 80s, 90s & 2000s hits.", active: true },
   { id: "rad_21", name: "Bollywood Radio and Beyond", genre: "Web Radio • 128 Kbps", streamUrl: "https://s6.yesstreaming.net/proxy/john1237?mp=/live", info: "Greensboro, USA (Est. 2010) • Classic Indian Hindi hits blended with English favorites.", active: true },
-   { id: "rad_23", name: "Hindi Desi Bollywood Evergreen Hits - Ch 2", genre: "Web Radio • Desi Classics", streamUrl: "https://eu1.reliastream.com/proxy/hindi?mp=/stream", info: "Channel 2 • Alternate stream of timeless Hindi cinema & retro gems.", active: true },
+  { id: "rad_22", name: "Hindi Desi Bollywood Evergreen Hits", genre: "Web Radio • Desi Classics", streamUrl: "https://cast2.asurahosting.com/proxy/hindides/stream", info: "Channel 1 • Non-stop desi Bollywood oldies & nostalgic melodies.", active: true },
+  { id: "rad_23", name: "Hindi Desi Bollywood Evergreen Hits - Ch 2", genre: "Web Radio • Desi Classics", streamUrl: "https://eu1.reliastream.com/proxy/hindi?mp=/stream", info: "Channel 2 • Alternate stream of timeless Hindi cinema & retro gems.", active: true },
   { id: "rad_24", name: "Telugu NRI Radio", genre: "Web Radio • Tollywood", streamUrl: "https://cast5.asurahosting.com:2199/proxy/telugunr?mp=/stream", info: "Global Telugu • Tollywood superhits, melodies & cultural programs.", active: true },
   { id: "rad_25", name: "Kiss FM", genre: "Web Radio • English & Pop", streamUrl: "https://srv02.onlineradio.voaplus.com/kissfm", info: "International Pop • Top English chart hits, dance & global countdowns.", active: true },
   { id: "rad_26", name: "Gold FM Live", genre: "93.0 FM • 96 Kbps", streamUrl: "https://radio.lotustechnologieslk.net:2020/stream/goldfmgarden", info: "Sri Lanka's Number 1 • Colombo (Est. 1998) • Classic English retro & disco hits.", active: true },
@@ -54,6 +56,7 @@ const state = {
   isRadioMode: false,
   radioIndex: -1,
   radioSkipCount: 0,
+  hiddenRadios: new Set(JSON.parse(localStorage.getItem("admusic_hidden_radios") || "[]")),
   isPlaying: false,
   shuffle: false,
   loop: false,
@@ -87,6 +90,7 @@ document.addEventListener("DOMContentLoaded", () => {
   bindEvents();
   renderRadioList();
   ensureVersionDisplay();
+  initCircularVisualizer();
   const savedAccent = localStorage.getItem("admusic_accent");
   if (savedAccent) setAccentColor(savedAccent);
 
@@ -352,9 +356,69 @@ function setPlayingState(playing) {
   const btn = document.getElementById("playPauseBtn");
   if (btn) btn.classList.toggle("playing", playing);
   renderRadioList();
+  if (playing) startVisualizerLoop();
 }
 
-/* ==================== LIVE FM RADIO ENGINE, AUTO-SKIP & MULTI-FORMAT THUMBNAILS ==================== */
+/* ==================== ANIMATED RADIO STATUS DOTS (GREEN / YELLOW / RED) ==================== */
+function setRadioStatusBadge(status, subText = "") {
+  const artistEl = document.getElementById("playerArtist");
+  if (!artistEl) return;
+
+  if (!document.getElementById("radioStatusDotStyles")) {
+    const style = document.createElement("style");
+    style.id = "radioStatusDotStyles";
+    style.textContent = `
+      .ad-status-dot {
+        display: inline-block;
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        margin-right: 7px;
+        vertical-align: middle;
+        position: relative;
+      }
+      .ad-dot-live {
+        background: #22c55e;
+        box-shadow: 0 0 8px #22c55e, 0 0 14px #22c55e;
+        animation: adPulseGreen 1.4s infinite ease-out;
+      }
+      .ad-dot-connecting {
+        background: #facc15;
+        box-shadow: 0 0 8px #facc15;
+        animation: adBlinkYellow 0.75s infinite alternate ease-in-out;
+      }
+      .ad-dot-offline {
+        background: #ef4444;
+        box-shadow: 0 0 8px #ef4444, 0 0 14px #ef4444;
+        animation: adPulseRed 1s infinite ease-in-out;
+      }
+      @keyframes adPulseGreen {
+        0%   { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.75); transform: scale(1); }
+        70%  { box-shadow: 0 0 0 8px rgba(34, 197, 94, 0); transform: scale(1.12); }
+        100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); transform: scale(1); }
+      }
+      @keyframes adBlinkYellow {
+        0%   { opacity: 0.35; transform: scale(0.85); }
+        100% { opacity: 1; transform: scale(1.15); }
+      }
+      @keyframes adPulseRed {
+        0%, 100% { opacity: 1; transform: scale(1); }
+        50%      { opacity: 0.45; transform: scale(0.9); }
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  if (status === "LIVE") {
+    artistEl.innerHTML = `<span class="ad-status-dot ad-dot-live"></span><strong style="color:#4ade80;">LIVE FM</strong> • ${subText}`;
+  } else if (status === "CONNECTING") {
+    artistEl.innerHTML = `<span class="ad-status-dot ad-dot-connecting"></span><strong style="color:#facc15;">CONNECTING</strong> • ${subText}`;
+  } else if (status === "OFFLINE") {
+    artistEl.innerHTML = `<span class="ad-status-dot ad-dot-offline"></span><strong style="color:#f87171;">OFFLINE</strong> • ${subText}`;
+  }
+}
+
+/* ==================== LIVE FM RADIO ENGINE, HIDE/RESTORE & AUTO-SKIP ==================== */
 function syncModeSwitchUI(isRadio) {
   const toggle = document.getElementById("modeReactorToggle");
   const lblMusic = document.getElementById("modeLblMusic");
@@ -367,11 +431,48 @@ function syncModeSwitchUI(isRadio) {
   }
 }
 
+function getVisibleRadios() {
+  const base = state.radios.length ? state.radios : DEFAULT_RADIOS;
+  return base.filter(r => !state.hiddenRadios.has(r.id || r.name));
+}
+
+function hideRadioStation(e, radId, radName) {
+  e.stopPropagation();
+  state.hiddenRadios.add(radId);
+  localStorage.setItem("admusic_hidden_radios", JSON.stringify([...state.hiddenRadios]));
+
+  const activeList = getVisibleRadios();
+  if (state.isRadioMode) {
+    const currentRad = activeList[state.radioIndex];
+    if (!currentRad || currentRad.id === radId) {
+      if (activeList.length > 0) {
+        playRadioAtIndex(0);
+      } else {
+        clearTimeout(window._radioLoadTimer);
+        radioAudio.pause();
+        radioAudio.src = "";
+        state.isRadioMode = false;
+        setPlayingState(false);
+      }
+    }
+  }
+
+  renderRadioList();
+  showToast(`${radName} hidden`);
+}
+
+function restoreHiddenRadios() {
+  state.hiddenRadios.clear();
+  localStorage.removeItem("admusic_hidden_radios");
+  renderRadioList();
+  showToast("All hidden stations restored");
+}
+
 function renderRadioList() {
   const box = document.getElementById("radioListContainer");
   if (!box) return;
   const q = (document.getElementById("radioSearchInput")?.value || "").toLowerCase().trim();
-  const list = state.radios.length ? state.radios : DEFAULT_RADIOS;
+  const list = getVisibleRadios();
 
   const countBadge = document.getElementById("radioCountBadge");
   if (countBadge) countBadge.textContent = `${list.length} Stations`;
@@ -381,6 +482,7 @@ function renderRadioList() {
     if (q && !rad.name.toLowerCase().includes(q) && !(rad.genre || "").toLowerCase().includes(q) && !(rad.info || "").toLowerCase().includes(q)) return;
 
     const isActive = state.isRadioMode && state.radioIndex === idx;
+    const radKey = rad.id || rad.name;
     const baseId = rad.id === "rad_23" ? "rad_22" : rad.id;
     const thumb = (rad.logoUrl || `${baseId}.webp`).trim();
 
@@ -401,17 +503,28 @@ function renderRadioList() {
         <div class="item-title" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${rad.name}</div>
         <div class="item-sub">${rad.genre || "Live FM"}</div>
       </div>
-      <div class="item-actions">
-        <button class="mini-btn">${isActive && !radioAudio.paused ? "❚❚" : "▶"}</button>
+      <div class="item-actions" style="display:flex; align-items:center; gap:6px;">
+        <button class="mini-btn play-rad-btn" title="Play">${isActive && !radioAudio.paused ? "❚❚" : "▶"}</button>
+        <button class="mini-btn hide-rad-btn" title="Hide Station" style="color:#f87171;">✕</button>
       </div>
     `;
     row.onclick = () => playRadioAtIndex(idx);
+    row.querySelector(".hide-rad-btn").onclick = e => hideRadioStation(e, radKey, rad.name);
     box.appendChild(row);
   });
+
+  if (state.hiddenRadios.size > 0) {
+    const restoreBtn = document.createElement("button");
+    restoreBtn.className = "mini-btn";
+    restoreBtn.style.cssText = "width:100%; margin-top:10px; padding:10px; border-radius:12px; color:#38bdf8; border:1px dashed rgba(56,189,248,0.4);";
+    restoreBtn.textContent = `↺ Restore ${state.hiddenRadios.size} Hidden Station(s)`;
+    restoreBtn.onclick = restoreHiddenRadios;
+    box.appendChild(restoreBtn);
+  }
 }
 
 async function playRadioAtIndex(idx, isAutoSkip = false) {
-  const list = state.radios.length ? state.radios : DEFAULT_RADIOS;
+  const list = getVisibleRadios();
   if (!list.length) return;
 
   if (!isAutoSkip) {
@@ -432,7 +545,7 @@ async function playRadioAtIndex(idx, isAutoSkip = false) {
   syncModeSwitchUI(true);
 
   document.getElementById("playerTitle").textContent = rad.name;
-  document.getElementById("playerArtist").textContent = `🟡 CONNECTING • ${rad.genre || "Radio"}`;
+  setRadioStatusBadge("CONNECTING", rad.genre || "Radio");
 
   let infoBanner = document.getElementById("radioInfoBanner");
   if (!infoBanner) {
@@ -474,7 +587,7 @@ async function playRadioAtIndex(idx, isAutoSkip = false) {
     await radioAudio.play();
     clearTimeout(window._radioLoadTimer);
     state.radioSkipCount = 0;
-    document.getElementById("playerArtist").textContent = `🔴 LIVE FM • ${rad.genre || "Radio"}`;
+    setRadioStatusBadge("LIVE", rad.genre || "Radio");
     setPlayingState(true);
   } catch (e) {
     clearTimeout(window._radioLoadTimer);
@@ -485,17 +598,18 @@ async function playRadioAtIndex(idx, isAutoSkip = false) {
 
 function triggerNextRadioAutoSkip(failedName, failedIdx) {
   if (!state.isRadioMode) return;
-  const list = state.radios.length ? state.radios : DEFAULT_RADIOS;
+  const list = getVisibleRadios();
   state.radioSkipCount = (state.radioSkipCount || 0) + 1;
 
   if (state.radioSkipCount >= list.length) {
     state.radioSkipCount = 0;
     setPlayingState(false);
-    document.getElementById("playerArtist").textContent = "⚠️ Check Internet Connection";
+    setRadioStatusBadge("OFFLINE", "Check Internet Connection");
     showToast("All stations unreachable — check internet");
     return;
   }
 
+  setRadioStatusBadge("OFFLINE", `${failedName} • Skipping next...`);
   showToast(`${failedName} offline — skipping next ⏭`);
   playRadioAtIndex(failedIdx + 1, true);
 }
@@ -833,7 +947,7 @@ function bindEvents() {
   radioAudio.onerror = () => {
     if (state.isRadioMode && state.radioIndex >= 0) {
       clearTimeout(window._radioLoadTimer);
-      const list = state.radios.length ? state.radios : DEFAULT_RADIOS;
+      const list = getVisibleRadios();
       const rad = list[state.radioIndex];
       triggerNextRadioAutoSkip(rad ? rad.name : "Station", state.radioIndex);
     }
@@ -843,10 +957,10 @@ function bindEvents() {
     clearTimeout(window._radioLoadTimer);
     state.radioSkipCount = 0;
     if (state.isRadioMode && state.radioIndex >= 0) {
-      const list = state.radios.length ? state.radios : DEFAULT_RADIOS;
+      const list = getVisibleRadios();
       const rad = list[state.radioIndex];
       if (rad) {
-        document.getElementById("playerArtist").textContent = `🔴 LIVE FM • ${rad.genre || "Radio"}`;
+        setRadioStatusBadge("LIVE", rad.genre || "Radio");
       }
       setPlayingState(true);
     }
@@ -1155,4 +1269,142 @@ function showToast(text) {
   t.classList.remove("hidden");
   clearTimeout(window._toastTimer);
   window._toastTimer = setTimeout(() => t.classList.add("hidden"), 2500);
+}
+
+/* ==================== 360° CYAN-PURPLE CIRCULAR VISUALIZER ==================== */
+let visCanvas, visCtx, visAnimId, visPhase = 0;
+
+function initCircularVisualizer() {
+  const coverImg = document.getElementById("playerCoverImg");
+  const coverFb = document.getElementById("playerCoverFallback");
+  if (!coverImg || !coverFb || document.getElementById("visualizerRingCanvas")) return;
+
+  const parent = coverImg.parentElement;
+  parent.style.position = "relative";
+  parent.style.display = "flex";
+  parent.style.alignItems = "center";
+  parent.style.justifyContent = "center";
+  parent.style.width = "270px";
+  parent.style.height = "270px";
+  parent.style.margin = "8px auto";
+
+  [coverImg, coverFb].forEach(el => {
+    el.style.width = "156px";
+    el.style.height = "156px";
+    el.style.borderRadius = "50%";
+    el.style.objectFit = "cover";
+    el.style.position = "relative";
+    el.style.zIndex = "2";
+    el.style.boxShadow = "0 0 28px rgba(0, 245, 212, 0.35), 0 0 42px rgba(168, 85, 247, 0.35)";
+    el.style.border = "2.5px solid rgba(255, 255, 255, 0.22)";
+  });
+
+  visCanvas = document.createElement("canvas");
+  visCanvas.id = "visualizerRingCanvas";
+  visCanvas.width = 300;
+  visCanvas.height = 300;
+  visCanvas.style.cssText = `
+    position: absolute;
+    width: 280px;
+    height: 280px;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 1;
+    pointer-events: none;
+  `;
+  parent.insertBefore(visCanvas, coverImg);
+  visCtx = visCanvas.getContext("2d");
+
+  drawStaticRing();
+}
+
+function drawStaticRing() {
+  if (!visCtx) return;
+  const cx = 150, cy = 150, radius = 88;
+  visCtx.clearRect(0, 0, 300, 300);
+
+  const grad = visCtx.createLinearGradient(35, 150, 265, 150);
+  grad.addColorStop(0, "#00f5d4");
+  grad.addColorStop(0.5, "#38bdf8");
+  grad.addColorStop(1, "#a855f7");
+
+  visCtx.beginPath();
+  visCtx.arc(cx, cy, radius, 0, Math.PI * 2);
+  visCtx.strokeStyle = grad;
+  visCtx.lineWidth = 2.5;
+  visCtx.shadowColor = "#00f5d4";
+  visCtx.shadowBlur = 14;
+  visCtx.stroke();
+}
+
+function startVisualizerLoop() {
+  if (visAnimId) cancelAnimationFrame(visAnimId);
+
+  const bars = 84;
+  const freqData = analyserNode ? new Uint8Array(analyserNode.frequencyBinCount) : null;
+
+  function renderFrame() {
+    if (!state.isPlaying) {
+      drawStaticRing();
+      visAnimId = null;
+      return;
+    }
+
+    visCtx.clearRect(0, 0, 300, 300);
+    const cx = 150, cy = 150, baseRadius = 88;
+    visPhase += 0.085;
+
+    if (!state.isRadioMode && analyserNode && freqData) {
+      analyserNode.getByteFrequencyData(freqData);
+    }
+
+    const grad = visCtx.createLinearGradient(35, 150, 265, 150);
+    grad.addColorStop(0, "#00f5d4");
+    grad.addColorStop(0.45, "#22d3ee");
+    grad.addColorStop(0.55, "#818cf8");
+    grad.addColorStop(1, "#a855f7");
+
+    visCtx.beginPath();
+    visCtx.arc(cx, cy, baseRadius - 2, 0, Math.PI * 2);
+    visCtx.strokeStyle = grad;
+    visCtx.lineWidth = 2.5;
+    visCtx.shadowColor = "#a855f7";
+    visCtx.shadowBlur = 18;
+    visCtx.stroke();
+
+    visCtx.lineCap = "round";
+    visCtx.lineWidth = 2.8;
+    visCtx.strokeStyle = grad;
+
+    for (let i = 0; i < bars; i++) {
+      const angle = (i / bars) * Math.PI * 2 - Math.PI / 2;
+      const mirrorIdx = i < bars / 2 ? i : bars - i;
+      let barHeight = 5;
+
+      if (!state.isRadioMode && freqData) {
+        const bin = Math.floor((mirrorIdx / (bars / 2)) * (freqData.length * 0.65));
+        const val = freqData[bin] || 0;
+        barHeight = 5 + (val / 255) * 44;
+      } else {
+        const beat = Math.pow(Math.sin(visPhase * 1.4) * 0.5 + 0.5, 2);
+        const harmonic = Math.abs(Math.sin(mirrorIdx * 0.42 + visPhase)) * Math.abs(Math.cos(mirrorIdx * 0.25 - visPhase * 1.3));
+        barHeight = 5 + (harmonic * 34) + (beat * 12);
+      }
+
+      const x1 = cx + Math.cos(angle) * (baseRadius + 2);
+      const y1 = cy + Math.sin(angle) * (baseRadius + 2);
+      const x2 = cx + Math.cos(angle) * (baseRadius + 2 + barHeight);
+      const y2 = cy + Math.sin(angle) * (baseRadius + 2 + barHeight);
+
+      visCtx.beginPath();
+      visCtx.moveTo(x1, y1);
+      visCtx.lineTo(x2, y2);
+      visCtx.stroke();
+    }
+
+    visAnimId = requestAnimationFrame(renderFrame);
+  }
+
+  renderFrame();
 }
