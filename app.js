@@ -1,9 +1,9 @@
 /**
- * AD Music PWA — Modular Engine v5.1 (Language + Category Picker, Server Ready Light, Hard Audio Lock, Resume, 360° Vis)
+ * AD Music PWA — Modular Engine v5.2 (Single-Device Lock, Admin Reset Device, Language + Category Picker, Ready Light, Hard Audio Lock, Resume, 360° Vis)
  */
 
 const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbwSr-j8h-BR8mgzU2c-9K0yuLokz7qcTAV8uxsW3ih8XLOADPCamdIg6OxIt7sNsZqQ/exec";
-const APP_VERSION = "v5.1 (Lang+Cat + Ready Light)";
+const APP_VERSION = "v5.2 (Device Lock + Lang+Cat)";
 
 const LANGUAGES = ["All", "Hindi", "Marathi", "Punjabi", "English", "South", "Bengali"];
 const CATEGORIES = ["All", "Bollywood", "90s Retro", "Romantic", "Party / DJ", "Bhakti"];
@@ -73,6 +73,15 @@ const state = {
   silenceCounter: 0
 };
 
+function getDeviceId() {
+  let id = localStorage.getItem("admusic_device_id");
+  if (!id) {
+    id = "DEV-" + Date.now().toString(36).toUpperCase() + "-" + Math.random().toString(36).substring(2, 8).toUpperCase();
+    localStorage.setItem("admusic_device_id", id);
+  }
+  return id;
+}
+
 const audio = new Audio();
 audio.crossOrigin = "anonymous";
 audio.preload = "none";
@@ -93,6 +102,7 @@ const EQ_PRESETS = {
 
 /* ==================== INITIALIZATION ==================== */
 document.addEventListener("DOMContentLoaded", () => {
+  getDeviceId(); // Ensure device ID is generated on boot
   injectGlobalFixesCSS();
   initEQUI();
   bindEvents();
@@ -117,14 +127,12 @@ function injectGlobalFixesCSS() {
   const style = document.createElement("style");
   style.id = "adGlobalFixesCSS";
   style.textContent = `
-    /* Toast ko top par rakhein aur clicks block na karne dein */
     #toast {
       top: 64px !important;
       bottom: auto !important;
       pointer-events: none !important;
       z-index: 9999 !important;
     }
-    /* Active Album Card Glow */
     .album-item {
       transition: transform 0.18s ease, box-shadow 0.25s ease, border-color 0.25s ease, background 0.25s ease;
     }
@@ -142,7 +150,6 @@ function injectGlobalFixesCSS() {
       color: #041019 !important;
       box-shadow: 0 0 14px #00f5d4;
     }
-    /* Animated Status Dots */
     .ad-status-dot {
       display: inline-block;
       width: 9px;
@@ -179,15 +186,6 @@ function injectGlobalFixesCSS() {
       0%, 100% { opacity: 1; transform: scale(1); }
       50%      { opacity: 0.45; transform: scale(0.9); }
     }
-    /* Chip Filter Bar */
-    .ad-chip-bar {
-      display: flex;
-      gap: 7px;
-      overflow-x: auto;
-      padding: 6px 2px 10px;
-      scrollbar-width: none;
-    }
-    .ad-chip-bar::-webkit-scrollbar { display: none; }
     .ad-chip {
       padding: 5px 12px;
       border-radius: 999px;
@@ -282,7 +280,6 @@ function applyLanguageAndCategoryFilter(shouldPrompt = false) {
     return langOk && catOk;
   });
 
-  // Agar chuni hui language/category mein 0 gaane hon toh fallback mein allSongs dikhayein
   if (state.songs.length === 0 && state.allSongs.length > 0) {
     state.songs = [...state.allSongs];
   }
@@ -300,7 +297,6 @@ function showPreferenceModal() {
   let modal = document.getElementById("adPrefModal");
   if (modal) modal.remove();
 
-  // Dynamic categories from albums + defaults
   const albumCats = new Set(CATEGORIES);
   state.allSongs.forEach(s => {
     const alb = cleanAlbumName(s.album);
@@ -461,7 +457,6 @@ async function restoreLastPlayedTrack() {
     updateUtilityStates(song);
     renderLibrary();
 
-    // Sirf audio source load karein, play() call NAHI karein (taaki apne aap na baje)
     const src = await resolveAudioSrc(song);
     if (state.isPlaying || state.isRadioMode) return;
     audio.src = src;
@@ -549,7 +544,13 @@ async function handleAuth() {
   try {
     const res = await fetch(GAS_WEBAPP_URL, {
       method: "POST",
-      body: JSON.stringify({ action: "auth", email, name, accessCode })
+      body: JSON.stringify({
+        action: "auth",
+        email,
+        name,
+        accessCode,
+        deviceId: getDeviceId()
+      })
     });
     const data = await res.json();
     if (!data.ok) {
@@ -577,10 +578,15 @@ async function loadSongs() {
   }
 
   try {
-    const url = `${GAS_WEBAPP_URL}?action=getLibrary&email=${encodeURIComponent(state.user.email)}`;
+    const url = `${GAS_WEBAPP_URL}?action=getLibrary&email=${encodeURIComponent(state.user.email)}&deviceId=${encodeURIComponent(getDeviceId())}`;
     const data = await jsonpRequest(url);
     if (!data.ok) {
-      if (data.error && data.error.includes("Unauthorized")) signOut();
+      if (data.error === "DEVICE_MISMATCH") {
+        alert("Yeh account kisi aur device par shift ho gaya hai. Dubara login karein.");
+        signOut(true);
+        return;
+      }
+      if (data.error && data.error.includes("Unauthorized")) signOut(true);
       return;
     }
     state.allSongs = data.songs || [];
@@ -637,9 +643,15 @@ async function resolveAudioSrc(song) {
   }
   if (song.sourceType === "CLOUD" && song.audioUrl) return song.audioUrl;
 
-  const url = `${GAS_WEBAPP_URL}?action=streamAudio&email=${encodeURIComponent(state.user.email)}&fileId=${encodeURIComponent(song.fileId)}`;
+  const url = `${GAS_WEBAPP_URL}?action=streamAudio&email=${encodeURIComponent(state.user.email)}&fileId=${encodeURIComponent(song.fileId)}&deviceId=${encodeURIComponent(getDeviceId())}`;
   const data = await jsonpRequest(url);
-  if (!data.ok) throw new Error(data.error || "Stream failed");
+  if (!data.ok) {
+    if (data.error === "DEVICE_MISMATCH") {
+      alert("Yeh account kisi aur device par shift ho gaya hai. Dubara login karein.");
+      signOut(true);
+    }
+    throw new Error(data.error || "Stream failed");
+  }
 
   const mime = data.mimeType || "audio/webm";
   const res = await fetch(`data:${mime};base64,${data.base64}`);
@@ -661,7 +673,6 @@ async function playSongAtIndex(idx) {
   initAudioGraph();
   if (audioCtx.state === "suspended") await audioCtx.resume();
 
-  // Hard Stop Radio pehle taaki double sound kabhi na ho
   hardStopRadio();
 
   state.currentIndex = idx;
@@ -755,7 +766,7 @@ function setPlayingState(playing) {
   if (playing) startVisualizerLoop();
 }
 
-/* ==================== LIVE FM RADIO ENGINE (LANGUAGE-FILTERED + NO POPUP LOCK) ==================== */
+/* ==================== LIVE FM RADIO ENGINE ==================== */
 function setRadioStatusBadge(status, subText = "") {
   const artistEl = document.getElementById("playerArtist");
   if (!artistEl) return;
@@ -885,7 +896,6 @@ async function playRadioAtIndex(idx, isAutoSkip = false) {
   const rad = list[safeIdx];
   const stream = rad.streamUrl || rad.url;
 
-  // Hard Stop Music pehle taaki double sound bilkul na aaye
   hardStopMusic();
   clearTimeout(window._radioLoadTimer);
 
@@ -965,7 +975,6 @@ function triggerNextRadioAutoSkip(failedName, failedIdx) {
     return;
   }
 
-  // Koi toast popup nahi dikhayenge taaki Play button kabhi lock na ho
   setRadioStatusBadge("OFFLINE", `${failedName} • Skipping next...`);
   playRadioAtIndex(failedIdx + 1, true);
 }
@@ -1191,6 +1200,7 @@ async function uploadNewSong() {
         body: JSON.stringify({
           action: "uploadSong",
           email: state.user.email,
+          deviceId: getDeviceId(),
           title,
           artist,
           album,
@@ -1212,7 +1222,7 @@ async function uploadNewSong() {
 
 async function loadAdminData() {
   try {
-    const url = `${GAS_WEBAPP_URL}?action=getAdminData&email=${encodeURIComponent(state.user.email)}`;
+    const url = `${GAS_WEBAPP_URL}?action=getAdminData&email=${encodeURIComponent(state.user.email)}&deviceId=${encodeURIComponent(getDeviceId())}`;
     const data = await jsonpRequest(url);
     if (!data.ok) return;
 
@@ -1241,9 +1251,10 @@ async function loadAdminData() {
       <div class="admin-row">
         <div>
           <strong>${u.name}</strong> (${u.role})<br/>
-          <span class="muted">${u.email} • ${u.status}</span>
+          <span class="muted">${u.email} • ${u.status} • ${u.deviceLocked ? "🔒 1 Device Locked" : "🔓 No Device"}</span>
         </div>
-        <div class="item-actions">
+        <div class="item-actions" style="display:flex; gap:5px; flex-wrap:wrap;">
+          <button class="mini-btn" style="color:#38bdf8; border-color:rgba(56,189,248,0.4);" onclick="resetUserDevice('${u.email}')">Reset Device</button>
           <button class="mini-btn" onclick="toggleBlockUser('${u.email}','${u.status === "BLOCKED" ? "ACTIVE" : "BLOCKED"}')">
             ${u.status === "BLOCKED" ? "Unblock" : "Block"}
           </button>
@@ -1277,6 +1288,21 @@ window.toggleBlockUser = async (targetEmail, status) => {
     body: JSON.stringify({ action: "manageUser", email: state.user.email, targetEmail, status })
   });
   showToast(`User ${targetEmail} set to ${status}`);
+  loadAdminData();
+};
+
+window.resetUserDevice = async (targetEmail) => {
+  showToast(`Resetting device for ${targetEmail}...`);
+  await fetch(GAS_WEBAPP_URL, {
+    method: "POST",
+    body: JSON.stringify({
+      action: "manageUser",
+      email: state.user.email,
+      subAction: "RESET_DEVICE",
+      targetEmail
+    })
+  });
+  showToast(`Device unlocked for ${targetEmail}`);
   loadAdminData();
 };
 
@@ -1525,7 +1551,7 @@ function bindEvents() {
   });
 
   document.getElementById("uploadSongBtn").onclick = uploadNewSong;
-  document.getElementById("signOutBtn").onclick = signOut;
+  document.getElementById("signOutBtn").onclick = () => signOut(false);
 
   document.getElementById("clearOfflineBtn").onclick = async () => {
     await caches.delete("admusic-offline-v1");
@@ -1622,7 +1648,20 @@ function setAccentColor(hex) {
   localStorage.setItem("admusic_accent", hex);
 }
 
-function signOut() {
+async function signOut(skipServer = false) {
+  if (!skipServer && state.user && state.user.email) {
+    try {
+      await fetch(GAS_WEBAPP_URL, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "manageUser",
+          subAction: "SELF_SIGNOUT",
+          email: state.user.email,
+          deviceId: getDeviceId()
+        })
+      });
+    } catch (_) {}
+  }
   localStorage.removeItem("admusic_user");
   location.reload();
 }
