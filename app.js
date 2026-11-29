@@ -1,5 +1,5 @@
 /**
- * AD Music PWA — Clean Modular Engine (v4.5 + Dedicated Radio Audio & Reactor Mode Switch)
+ * AD Music PWA — Clean Modular Engine (v4.6 + 26 FM Stations + Reactor Mode Switch)
  * Features: .webm + .webp fast rendering, 100-200% Auto-Unlock Boost, RAM Preload (Next 2),
  * Smart 2s Silence Auto-Skip, 10-Band Web Audio EQ, Quota-Safe LocalStorage, Admin Controls, Live FM Radio
  */
@@ -58,7 +58,7 @@ const state = {
 // Audio & Web Audio DSP Nodes
 const audio = new Audio();
 audio.crossOrigin = "anonymous";
-const radioAudio = new Audio(); // Dedicated clean audio engine for Live FM Radio (avoids Web Audio CORS mute)
+const radioAudio = new Audio(); // Dedicated clean audio engine for Live FM Radio
 
 let audioCtx, sourceNode, gainNode, compressorNode, analyserNode;
 const eqFilters = [];
@@ -377,7 +377,6 @@ async function playRadioAtIndex(idx) {
   const rad = list[safeIdx];
   const stream = rad.streamUrl || rad.url;
 
-  // Pause normal song player
   audio.pause();
 
   state.isRadioMode = true;
@@ -390,7 +389,6 @@ async function playRadioAtIndex(idx) {
   document.getElementById("playerArtist").textContent = `🔴 LIVE FM • ${rad.genre || "Radio"}`;
   updateCoverDisplay({ title: "FM", coverUrl: rad.logoUrl || "logo.png" });
 
-  // Sync current volume slider to dedicated radioAudio
   const volSlider = document.getElementById("volSlider");
   radioAudio.volume = volSlider ? Number(volSlider.value) / 100 : 1;
 
