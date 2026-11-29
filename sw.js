@@ -1,4 +1,4 @@
-const CACHE_NAME = "admusic-v5.7";
+const CACHE_NAME = "admusic-v5.8";
 const ASSETS = ["./", "./index.html", "./style.css", "./app.js", "./manifest.json", "./logo.png"];
 
 self.addEventListener("install", e => {
