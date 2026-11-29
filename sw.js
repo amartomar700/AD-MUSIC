@@ -1,4 +1,4 @@
-const CACHE_NAME = "/**
+const CACHE_NAME = "admusic-v5.0";
  * AD Music PWA — Clean Modular Engine (v4.9 + 36 FM Stations + Root Multi-Format Thumbnails + Auto-Skip + Info Banner)
  * Features: .webm + .webp fast rendering, 100-200% Auto-Unlock Boost, RAM Preload (Next 2),
  * Smart 2s Silence Auto-Skip, 10-Band Web Audio EQ, Quota-Safe LocalStorage, Admin Controls, Live FM Radio
