@@ -4239,3 +4239,83 @@ function startVisualizerLoop() {
   document.addEventListener("DOMContentLoaded", bootNewFeatures);
   if (document.readyState !== "loading") bootNewFeatures();
 })();
+/* ==================== EQ TAB VOLUME & BOOST CLONE (2-WAY SYNCED) ==================== */
+(function initEqVolumeClone() {
+  function injectVolumeCloneInEq() {
+    const eqTab = document.getElementById("eqTab");
+    const mainVol = document.getElementById("volSlider");
+    const mainBoost = document.getElementById("boostSlider");
+    if (!eqTab || !mainVol || document.getElementById("eqVolCloneCard")) return;
+
+    const card = document.createElement("div");
+    card.id = "eqVolCloneCard";
+    card.className = "ad-pro-card";
+    card.style.marginTop = "12px";
+    card.innerHTML = `
+      <div class="ad-pro-title">
+        <span>🔊 Master Volume</span>
+        <span id="eqCloneVolVal" style="font-size:12px;color:#00f5d4;">${mainVol.value}%</span>
+      </div>
+      <input type="range" id="eqCloneVolSlider" min="0" max="100" step="1" value="${mainVol.value}" style="width:100%;accent-color:#00f5d4;cursor:pointer;">
+
+      <div id="eqCloneBoostWrap" style="margin-top:14px;display:${state.isRadioMode ? "none" : "block"};">
+        <div class="ad-pro-title">
+          <span>🚀 Preamp Boost</span>
+          <span id="eqCloneBoostVal" style="font-size:12px;color:#c084fc;">${mainBoost ? mainBoost.value : 100}%</span>
+        </div>
+        <input type="range" id="eqCloneBoostSlider" min="100" max="200" step="1" value="${mainBoost ? mainBoost.value : 100}" style="width:100%;accent-color:#a855f7;cursor:pointer;">
+      </div>
+    `;
+
+    // EQ tab me sabse upar (ya #adProToolsCard ke theek upar) lagayein
+    const proCard = document.getElementById("adProToolsCard");
+    if (proCard) eqTab.insertBefore(card, proCard);
+    else eqTab.appendChild(card);
+
+    const cloneVol = document.getElementById("eqCloneVolSlider");
+    const cloneVolLbl = document.getElementById("eqCloneVolVal");
+    const cloneBoost = document.getElementById("eqCloneBoostSlider");
+    const cloneBoostLbl = document.getElementById("eqCloneBoostVal");
+
+    // 1. EQ Clone -> Main Player Sync
+    cloneVol.oninput = () => {
+      cloneVolLbl.textContent = `${cloneVol.value}%`;
+      mainVol.value = cloneVol.value;
+      mainVol.dispatchEvent(new Event("input"));
+    };
+
+    if (cloneBoost && mainBoost) {
+      cloneBoost.oninput = () => {
+        cloneBoostLbl.textContent = `${cloneBoost.value}%`;
+        mainBoost.value = cloneBoost.value;
+        mainBoost.dispatchEvent(new Event("input"));
+      };
+    }
+
+    // 2. Main Player -> EQ Clone Sync
+    mainVol.addEventListener("input", () => {
+      cloneVol.value = mainVol.value;
+      cloneVolLbl.textContent = `${mainVol.value}%`;
+    });
+
+    if (mainBoost && cloneBoost) {
+      mainBoost.addEventListener("input", () => {
+        cloneBoost.value = mainBoost.value;
+        cloneBoostLbl.textContent = `${mainBoost.value}%`;
+      });
+    }
+
+    // 3. Radio Mode me Boost hide/show sync
+    if (typeof syncPlayerModeControls === "function") {
+      const origSync = syncPlayerModeControls;
+      syncPlayerModeControls = function (isRadio) {
+        origSync(isRadio);
+        const wrap = document.getElementById("eqCloneBoostWrap");
+        if (wrap) wrap.style.display = isRadio ? "none" : "block";
+      };
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => setTimeout(injectVolumeCloneInEq, 150));
+  if (document.readyState !== "loading") setTimeout(injectVolumeCloneInEq, 150);
+})();
