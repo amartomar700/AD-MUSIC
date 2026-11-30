@@ -1,5 +1,5 @@
 /**
- * AD Music PWA — Complete Engine v6.1.1 (Clean Single-File Release)
+ * AD Music PWA — Complete Engine v7.1.2 (Clean Single-File Release)
  * Updates included:
  * 1. Always shows all 36 Radio Stations in Radio Tab (independent of Music language filter) + Liked Radio stations pinned to top.
  * 2. Radio Mode Clean Controls: Hides Boost (100-200%), Repeat, Shuffle, Download & -10s/+10s in Radio mode; keeps only single 0-100% Volume & Favorite (♥).
@@ -4647,4 +4647,31 @@ function startVisualizerLoop() {
 
   document.addEventListener("DOMContentLoaded", () => setTimeout(setupCircleDancer, 150));
   if (document.readyState !== "loading") setTimeout(setupCircleDancer, 150);
+})();
+/* ==================== FORCE DEFAULT VOLUME TO 25% ON APP OPEN ==================== */
+(function forceDefaultVolume25() {
+  function applyDefaultVol() {
+    const volSlider = document.getElementById("volSlider");
+    const volVal = document.getElementById("volVal");
+    const cloneVol = document.getElementById("eqCloneVolSlider");
+    const cloneVolLbl = document.getElementById("eqCloneVolVal");
+
+    if (volSlider) {
+      volSlider.value = "25";
+      if (volVal) volVal.textContent = "25%";
+    }
+    if (cloneVol) {
+      cloneVol.value = "25";
+      if (cloneVolLbl) cloneVolLbl.textContent = "25%";
+    }
+    if (typeof radioAudio !== "undefined") radioAudio.volume = 0.25;
+    if (typeof gainNode !== "undefined" && gainNode) {
+      const boost = Number(document.getElementById("boostSlider")?.value || 100) / 100;
+      gainNode.gain.value = 0.25 * boost;
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", applyDefaultVol);
+  if (document.readyState !== "loading") applyDefaultVol();
+  setTimeout(applyDefaultVol, 300);
 })();
