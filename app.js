@@ -2591,3 +2591,153 @@ function startVisualizerLoop() {
     });
   });
 })();
+/* ==================== REAL AUDIBLE 12 ACOUSTIC DSP ENGINE (SURROUND + REVERB + PUNCH) ==================== */
+(function upgradeAcousticEngine() {
+  const STRONG_ACOUSTIC = {
+    pure:     [0,   0,   0,   0,   0,   0,   0,   0,   0,   0],
+    solid:    [11,  9,   6,   2,  -1,  -1,   1,   2,   2,   1],
+    around:   [7,   5,   1,  -5,  -4,   2,   6,   8,   9,   8],
+    strong:   [12, 10,   6,   2,   0,   3,   6,   8,   9,   8],
+    steady:   [4,   3,   2,   2,   1,   1,   2,   3,   3,   4],
+    resonant: [8,   6,   2,  -3,  -4,   4,   7,   6,   5,   6],
+    amiable:  [3,   5,   5,   4,   3,   2,   3,   2,   0,  -2],
+    tall:     [-4, -2,   0,   2,   4,   6,   8,  10,  11,  12],
+    color:    [7,   5,  -2,   4,   6,   3,   5,   8,   7,   8],
+    crisp:    [-5, -3,  -1,   2,   4,   6,   9,  11,  12,  11],
+    bright:   [-4, -1,   1,   3,   5,   6,   8,  10,  12,  12],
+    express:  [9,   7,   3,   4,   5,   4,   6,   8,   7,   6]
+  };
+
+  Object.assign(ACOUSTIC_PRESETS, STRONG_ACOUSTIC);
+
+  let delayNode, feedbackGain, wetGain, splitter, merger, sideDelayL, sideDelayR, stereoWetGain;
+  let dspWired = false;
+  state.activeAcousticMode = "pure";
+
+  function ensureAcousticDspNodes() {
+    if (dspWired || !audioCtx || !compressorNode || !gainNode) return;
+    dspWired = true;
+
+    // 1. Hall / Room Echo (for Resonant, Express, Around)
+    delayNode = audioCtx.createDelay(1.0);
+    delayNode.delayTime.value = 0.085;
+    feedbackGain = audioCtx.createGain();
+    feedbackGain.gain.value = 0.28;
+    wetGain = audioCtx.createGain();
+    wetGain.gain.value = 0;
+
+    compressorNode.connect(delayNode);
+    delayNode.connect(feedbackGain);
+    feedbackGain.connect(delayNode);
+    delayNode.connect(wetGain);
+    wetGain.connect(gainNode);
+
+    // 2. 3D Stereo Widener (Haas effect for Around & Color)
+    splitter = audioCtx.createChannelSplitter(2);
+    merger = audioCtx.createChannelMerger(2);
+    sideDelayL = audioCtx.createDelay(0.1);
+    sideDelayR = audioCtx.createDelay(0.1);
+    sideDelayL.delayTime.value = 0.001;
+    sideDelayR.delayTime.value = 0.018;
+    stereoWetGain = audioCtx.createGain();
+    stereoWetGain.gain.value = 0;
+
+    compressorNode.connect(splitter);
+    splitter.connect(sideDelayL, 0);
+    splitter.connect(sideDelayR, 1);
+    sideDelayL.connect(merger, 0, 0);
+    sideDelayR.connect(merger, 0, 1);
+    merger.connect(stereoWetGain);
+    stereoWetGain.connect(gainNode);
+  }
+
+  function applyAcousticSpatialFx() {
+    ensureAcousticDspNodes();
+    if (!dspWired || !audioCtx) return;
+
+    const fxOn = document.getElementById("fxMasterToggle")?.checked ?? true;
+    const mode = fxOn ? (state.activeAcousticMode || "pure") : "pure";
+
+    let roomWet = 0;
+    let roomTime = 0.085;
+    let roomFb = 0.25;
+    let stereoWet = 0;
+
+    if (mode === "around") {
+      stereoWet = 0.55;
+      roomWet = 0.18;
+      roomTime = 0.055;
+    } else if (mode === "resonant") {
+      roomWet = 0.36;
+      roomTime = 0.115;
+      roomFb = 0.34;
+      stereoWet = 0.22;
+    } else if (mode === "express") {
+      roomWet = 0.22;
+      roomTime = 0.075;
+      stereoWet = 0.30;
+    } else if (mode === "color") {
+      stereoWet = 0.35;
+    }
+
+    const now = audioCtx.currentTime;
+    delayNode.delayTime.setTargetAtTime(roomTime, now, 0.02);
+    feedbackGain.gain.setTargetAtTime(roomFb, now, 0.02);
+    wetGain.gain.setTargetAtTime(roomWet, now, 0.02);
+    stereoWetGain.gain.setTargetAtTime(stereoWet, now, 0.02);
+  }
+
+  // Override EQ combiner so Acoustic gains apply at full strength (1.0x instead of 0.65x)
+  applyEffectiveEqToAudio = function () {
+    if (!eqFilters.length) return;
+    const eqOn = document.getElementById("eqMasterToggle")?.checked ?? true;
+    const fxOn = document.getElementById("fxMasterToggle")?.checked ?? true;
+    const bassBoost = eqOn ? (state.bassDb || 0) : 0;
+    const trebleBoost = eqOn ? (state.trebleDb || 0) : 0;
+
+    eqFilters.forEach((f, i) => {
+      const baseGain = eqOn ? (state.eqGains[i] || 0) : 0;
+      const acGain = fxOn ? (state.acousticGains[i] || 0) : 0;
+
+      let knobExtra = 0;
+      if (i === 0) knobExtra = bassBoost;
+      else if (i === 1) knobExtra = bassBoost * 0.7;
+      else if (i === 2) knobExtra = bassBoost * 0.3;
+      else if (i === eqFilters.length - 3) knobExtra = trebleBoost * 0.3;
+      else if (i === eqFilters.length - 2) knobExtra = trebleBoost * 0.7;
+      else if (i === eqFilters.length - 1) knobExtra = trebleBoost;
+
+      const totalGain = Math.max(-18, Math.min(18, baseGain + acGain + knobExtra));
+      if (audioCtx) f.gain.setTargetAtTime(totalGain, audioCtx.currentTime, 0.015);
+      else f.gain.value = totalGain;
+    });
+
+    applyAcousticSpatialFx();
+  };
+
+  document.addEventListener("DOMContentLoaded", () => {
+    document.querySelectorAll(".ac-btn").forEach(btn => {
+      btn.onclick = () => {
+        initAudioGraph();
+        if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+        document.querySelectorAll(".ac-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        const mode = btn.dataset.ac || "pure";
+        state.activeAcousticMode = mode;
+        state.acousticGains = [...(STRONG_ACOUSTIC[mode] || STRONG_ACOUSTIC.pure)];
+        applyEffectiveEqToAudio();
+      };
+    });
+
+    const fxMaster = document.getElementById("fxMasterToggle");
+    if (fxMaster) {
+      fxMaster.onchange = () => {
+        initAudioGraph();
+        const fxOn = fxMaster.checked;
+        const compVal = Number(document.getElementById("compSlider")?.value || 4);
+        if (compressorNode) compressorNode.ratio.value = fxOn ? Math.max(1, compVal * 1.5) : 1;
+        applyEffectiveEqToAudio();
+      };
+    }
+  });
+})();
