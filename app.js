@@ -4421,3 +4421,230 @@ function startVisualizerLoop() {
   document.addEventListener("DOMContentLoaded", () => setTimeout(injectVolumeCloneInEq, 150));
   if (document.readyState !== "loading") setTimeout(injectVolumeCloneInEq, 150);
 })();
+/* ==================== TAP-TO-DANCE BEAT-REACTIVE NEON DANCER (CIRCLE ONLY) ==================== */
+(function initTapDancingMan() {
+  if (!document.getElementById("adDancingManStyles")) {
+    const st = document.createElement("style");
+    st.id = "adDancingManStyles";
+    st.textContent = `
+      #adDancerOverlay {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%) scale(0.7);
+        width: 152px;
+        height: 152px;
+        border-radius: 50%;
+        z-index: 5;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: radial-gradient(circle at 50% 35%, rgba(28, 16, 56, 0.92), rgba(6, 12, 26, 0.96));
+        border: 2px solid rgba(0, 245, 212, 0.65);
+        box-shadow: inset 0 0 24px rgba(168, 85, 247, 0.55), 0 0 20px rgba(0, 245, 212, 0.45);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.25s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+        overflow: hidden;
+      }
+      #adDancerOverlay.active {
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(1);
+      }
+      .ad-dancer-floor {
+        position: absolute;
+        bottom: 16px;
+        width: 84px;
+        height: 16px;
+        border-radius: 50%;
+        background: radial-gradient(ellipse at center, rgba(0, 245, 212, 0.65) 0%, rgba(168, 85, 247, 0.25) 55%, transparent 75%);
+        filter: blur(2px);
+      }
+      .ad-dancer-note {
+        position: absolute;
+        font-size: 13px;
+        font-weight: 800;
+        color: #00f5d4;
+        text-shadow: 0 0 8px #a855f7;
+        animation: adNoteFloat 1.8s infinite ease-in-out;
+        opacity: 0.85;
+      }
+      @keyframes adNoteFloat {
+        0%, 100% { transform: translateY(0px) rotate(-8deg); opacity: 0.5; }
+        50%      { transform: translateY(-9px) rotate(10deg); opacity: 1; }
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
+  let dancerActive = false;
+  let dancerAnimId = null;
+  let dancerFreqData = null;
+  let dancePhase = 0;
+
+  function setupCircleDancer() {
+    const coverImg = document.getElementById("playerCoverImg");
+    const coverFb = document.getElementById("playerCoverFallback");
+    if (!coverImg || !coverFb) return;
+
+    const parent = coverImg.parentElement;
+    if (!parent || document.getElementById("adDancerOverlay")) return;
+
+    const overlay = document.createElement("div");
+    overlay.id = "adDancerOverlay";
+    overlay.innerHTML = `
+      <div class="ad-dancer-floor" id="adDancerFloor"></div>
+      <span class="ad-dancer-note" style="top:24px;left:26px;">♪</span>
+      <span class="ad-dancer-note" style="top:28px;right:24px;animation-delay:0.6s;color:#e879f9;">♫</span>
+
+      <svg id="adDancerSvg" viewBox="0 0 120 120" width="118" height="118" style="z-index:2;overflow:visible;">
+        <defs>
+          <linearGradient id="neonManGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#00f5d4"/>
+            <stop offset="50%" stop-color="#38bdf8"/>
+            <stop offset="100%" stop-color="#c084fc"/>
+          </linearGradient>
+          <filter id="neonManGlow" x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur stdDeviation="2.2" result="blur"/>
+            <feMerge>
+              <feMergeNode in="blur"/>
+              <feMergeNode in="SourceGraphic"/>
+            </feMerge>
+          </filter>
+        </defs>
+
+        <g id="dancerBodyGroup" filter="url(#neonManGlow)" stroke="url(#neonManGrad)" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round" fill="none">
+          <!-- Head + Headphones -->
+          <g id="dancerHead">
+            <circle cx="60" cy="26" r="10.5" fill="rgba(0,245,212,0.18)"/>
+            <path d="M 48 25 A 12 12 0 0 1 72 25" stroke="#f0abfc" stroke-width="3.2"/>
+            <circle cx="48" cy="26" r="3" fill="#00f5d4" stroke="none"/>
+            <circle cx="72" cy="26" r="3" fill="#00f5d4" stroke="none"/>
+          </g>
+
+          <!-- Torso -->
+          <path id="dancerTorso" d="M 60 38 L 60 66" stroke-width="6"/>
+
+          <!-- Left Arm (Elbow + Hand) -->
+          <polyline id="dancerLeftArm" points="60,44 43,36 33,22"/>
+
+          <!-- Right Arm (Elbow + Hand) -->
+          <polyline id="dancerRightArm" points="60,44 77,52 89,40"/>
+
+          <!-- Left Leg (Knee + Foot) -->
+          <polyline id="dancerLeftLeg" points="60,66 47,84 41,102"/>
+
+          <!-- Right Leg (Knee + Foot) -->
+          <polyline id="dancerRightLeg" points="60,66 74,83 81,101"/>
+        </g>
+      </svg>
+    `;
+    parent.appendChild(overlay);
+
+    // Sirf circle ke andar tap karne par hi toggle ho
+    function handleCircleTap(e) {
+      e.stopPropagation();
+      dancerActive = !dancerActive;
+      overlay.classList.toggle("active", dancerActive);
+      if (dancerActive) {
+        startDancerLoop();
+      } else if (dancerAnimId) {
+        cancelAnimationFrame(dancerAnimId);
+        dancerAnimId = null;
+      }
+    }
+
+    coverImg.style.cursor = "pointer";
+    coverFb.style.cursor = "pointer";
+    coverImg.addEventListener("click", handleCircleTap);
+    coverFb.addEventListener("click", handleCircleTap);
+  }
+
+  function startDancerLoop() {
+    if (dancerAnimId) cancelAnimationFrame(dancerAnimId);
+
+    const bodyG = document.getElementById("dancerBodyGroup");
+    const headG = document.getElementById("dancerHead");
+    const leftArm = document.getElementById("dancerLeftArm");
+    const rightArm = document.getElementById("dancerRightArm");
+    const leftLeg = document.getElementById("dancerLeftLeg");
+    const rightLeg = document.getElementById("dancerRightLeg");
+    const floor = document.getElementById("adDancerFloor");
+
+    function animateDance() {
+      if (!dancerActive) return;
+      dancerAnimId = requestAnimationFrame(animateDance);
+
+      const isPlayingNow = Boolean(state.isPlaying);
+      let beatPower = 0;
+
+      if (isPlayingNow && !state.isRadioMode && typeof analyserNode !== "undefined" && analyserNode) {
+        if (!dancerFreqData || dancerFreqData.length !== analyserNode.frequencyBinCount) {
+          dancerFreqData = new Uint8Array(analyserNode.frequencyBinCount);
+        }
+        analyserNode.getByteFrequencyData(dancerFreqData);
+        let low = 0;
+        for (let i = 1; i < 7; i++) low += dancerFreqData[i] || 0;
+        beatPower = Math.max(0, (low / 6 - 95) / 145); // 0 to 1+
+      } else if (isPlayingNow) {
+        beatPower = 0.45 + Math.sin(dancePhase * 1.6) * 0.35;
+      }
+
+      const speed = isPlayingNow ? (0.11 + beatPower * 0.09) : 0.025;
+      dancePhase += speed;
+
+      const bounceY = isPlayingNow ? Math.abs(Math.sin(dancePhase)) * (5 + beatPower * 7) : Math.sin(dancePhase) * 1.5;
+      const swayX = Math.sin(dancePhase * 0.5) * (isPlayingNow ? 4.5 : 1);
+      const groove = Math.sin(dancePhase);
+      const oppGroove = Math.cos(dancePhase);
+
+      if (bodyG) {
+        bodyG.setAttribute("transform", `translate(${swayX.toFixed(1)}, ${(-bounceY).toFixed(1)})`);
+      }
+      if (headG) {
+        const headTilt = groove * (isPlayingNow ? 10 : 2);
+        headG.setAttribute("transform", `rotate(${headTilt.toFixed(1)} 60 36)`);
+      }
+
+      // Dynamic Arms (Disco / Hip-Hop wave synced to beat)
+      if (leftArm && rightArm) {
+        const lElbowX = 42 + groove * 4;
+        const lElbowY = 38 - oppGroove * 8 - beatPower * 6;
+        const lHandX = 30 + oppGroove * 9;
+        const lHandY = 20 + groove * 12 - beatPower * 10;
+        leftArm.setAttribute("points", `60,44 ${lElbowX.toFixed(1)},${lElbowY.toFixed(1)} ${lHandX.toFixed(1)},${lHandY.toFixed(1)}`);
+
+        const rElbowX = 78 + groove * 4;
+        const rElbowY = 38 + oppGroove * 8 - beatPower * 6;
+        const rHandX = 90 + oppGroove * 9;
+        const rHandY = 22 - groove * 12 - beatPower * 10;
+        rightArm.setAttribute("points", `60,44 ${rElbowX.toFixed(1)},${rElbowY.toFixed(1)} ${rHandX.toFixed(1)},${rHandY.toFixed(1)}`);
+      }
+
+      // Dynamic Legs (Knee bend & foot step)
+      if (leftLeg && rightLeg) {
+        const lKneeX = 46 - Math.abs(groove) * 5;
+        const lKneeY = 83 + bounceY * 0.35;
+        const lFootX = 39 - groove * 6;
+        const lFootY = 102 - Math.max(0, groove) * (5 + beatPower * 6);
+        leftLeg.setAttribute("points", `60,66 ${lKneeX.toFixed(1)},${lKneeY.toFixed(1)} ${lFootX.toFixed(1)},${lFootY.toFixed(1)}`);
+
+        const rKneeX = 74 + Math.abs(oppGroove) * 5;
+        const rKneeY = 83 + bounceY * 0.35;
+        const rFootX = 81 - groove * 6;
+        const rFootY = 102 - Math.max(0, -groove) * (5 + beatPower * 6);
+        rightLeg.setAttribute("points", `60,66 ${rKneeX.toFixed(1)},${rKneeY.toFixed(1)} ${rFootX.toFixed(1)},${rFootY.toFixed(1)}`);
+      }
+
+      if (floor) {
+        const floorScale = 0.85 + beatPower * 0.35;
+        floor.style.transform = `scaleX(${floorScale.toFixed(2)})`;
+      }
+    }
+
+    animateDance();
+  }
+
+  document.addEventListener("DOMContentLoaded", () => setTimeout(setupCircleDancer, 150));
+  if (document.readyState !== "loading") setTimeout(setupCircleDancer, 150);
+})();
