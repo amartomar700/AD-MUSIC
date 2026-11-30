@@ -1,5 +1,5 @@
 /**
- * AD Music PWA — Complete Engine v7.1.4 (Clean Single-File Release)
+ * AD Music PWA — Complete Engine v7.1.5 (Clean Single-File Release)
  * Updates included:
  * 1. Always shows all 36 Radio Stations in Radio Tab (independent of Music language filter) + Liked Radio stations pinned to top.
  * 2. Radio Mode Clean Controls: Hides Boost (100-200%), Repeat, Shuffle, Download & -10s/+10s in Radio mode; keeps only single 0-100% Volume & Favorite (♥).
@@ -3734,7 +3734,7 @@ function startVisualizerLoop() {
   document.addEventListener("DOMContentLoaded", bootEqExtras);
   if (document.readyState !== "loading") bootEqExtras();
 })();
-/* ==================== CAR / DRIVE MODE WAKE-WORD ("AD") VOICE ASSISTANT ==================== */
+/* ==================== CAR / DRIVE MODE WAKE-WORD ("AD") VOICE ASSISTANT (FIXED) ==================== */
 (function initDriveVoiceControl() {
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   let recognition = null;
@@ -3745,8 +3745,8 @@ function startVisualizerLoop() {
   let commandExecuted = false;
   let savedVolumeBeforeCommand = null;
 
-  // Wake-word variations that speech recognition hears when user says "AD"
-  const WAKE_REGEX = /\b(ad|a\s*d|adi|ed|ady|hey\s*ad|ok\s*ad|hello\s*ad)\b/i;
+  // Google Speech API "AD" ko Indian accent mein in words ki tarah sunta hai:
+  const WAKE_REGEX = /\b(ad|a\s*d|adi|ed|ady|ade|80|eighty|id|hd|ai|hey\s*ad|ok\s*ad|hello\s*ad|ready|lady)\b/i;
 
   const PHONETIC_FIXES = {
     "gender": "genda",
@@ -3814,21 +3814,20 @@ function startVisualizerLoop() {
     return 1 - dp[m][n] / Math.max(m, n);
   }
 
-  // Pleasant wake chime using Web Audio API
   function playWakeChime() {
     try {
       const ctx = (typeof audioCtx !== "undefined" && audioCtx) ? audioCtx : new (window.AudioContext || window.webkitAudioContext)();
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = "sine";
-      osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
-      osc.frequency.setValueAtTime(880, ctx.currentTime + 0.09); // A5
-      g.gain.setValueAtTime(0.18, ctx.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.24);
+      osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+      osc.frequency.setValueAtTime(880, ctx.currentTime + 0.09);
+      g.gain.setValueAtTime(0.22, ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
       osc.connect(g);
       g.connect(ctx.destination);
       osc.start();
-      osc.stop(ctx.currentTime + 0.25);
+      osc.stop(ctx.currentTime + 0.26);
     } catch (_) {}
   }
 
@@ -3851,7 +3850,7 @@ function startVisualizerLoop() {
     if (savedVolumeBeforeCommand === null) {
       savedVolumeBeforeCommand = Number(volSlider?.value || 25);
     }
-    const dipVol = Math.min(savedVolumeBeforeCommand, 8) / 100;
+    const dipVol = Math.min(savedVolumeBeforeCommand, 6) / 100;
     const boost = Number(document.getElementById("boostSlider")?.value || 100) / 100;
 
     if (typeof gainNode !== "undefined" && gainNode && typeof audioCtx !== "undefined" && audioCtx) {
@@ -3882,7 +3881,6 @@ function startVisualizerLoop() {
   }
 
   function setVoiceUI(msg, mode = "off") {
-    // mode: "off" | "standby" | "awake"
     const statusEl = document.getElementById("driveVoiceStatus");
     const btnEl = document.getElementById("driveVoiceBtn");
     if (statusEl) statusEl.textContent = msg;
@@ -3891,7 +3889,7 @@ function startVisualizerLoop() {
     if (mode === "awake") {
       btnEl.style.background = "linear-gradient(135deg, #10b981, #06b6d4)";
       btnEl.style.boxShadow = "0 0 28px rgba(16, 185, 129, 0.9)";
-      btnEl.textContent = "🟢 AD Listening... Speak Command!";
+      btnEl.textContent = "🟢 AD Active — Speak Command!";
     } else if (mode === "standby") {
       btnEl.style.background = "linear-gradient(135deg, rgba(147,51,234,0.45), rgba(6,182,212,0.35))";
       btnEl.style.boxShadow = "0 0 16px rgba(168, 85, 247, 0.55)";
@@ -3903,19 +3901,20 @@ function startVisualizerLoop() {
     }
   }
 
-  function enterAwakeState() {
+  function enterAwakeState(immediate = false) {
     isAwakeForCommand = true;
     commandExecuted = false;
     playWakeChime();
     dipMusicForCommand();
+    if (!immediate) speakReply("Yes");
     setVoiceUI("🟢 AD Active! Say Song Name, Next, Marathi, DJ, Radio...", "awake");
 
     clearTimeout(awakeTimeout);
     awakeTimeout = setTimeout(() => {
       if (isAwakeForCommand) {
-        returnToStandby('Say "AD" anytime to give a command');
+        returnToStandby('👂 Standby — Say "AD" anytime');
       }
-    }, 6000);
+    }, 8000);
   }
 
   function returnToStandby(statusMsg = '👂 Standby — Say "AD" to command') {
@@ -4079,7 +4078,7 @@ function startVisualizerLoop() {
       returnToStandby(statusBanner);
       if (replyToSpeak) speakReply(replyToSpeak);
     } else if (isFinal && rawFirst) {
-      returnToStandby(`🗣️ Aapne bola: "${rawFirst}" (Say "AD" again)`);
+      returnToStandby(`🗣️ Heard: "${rawFirst}" (Say "AD" again)`);
       speakReply(`You said ${rawFirst}, not found`);
     } else if (rawFirst) {
       setVoiceUI(`🟢 AD Heard: "${rawFirst}"...`, "awake");
@@ -4087,34 +4086,32 @@ function startVisualizerLoop() {
   }
 
   function processSpeechAlternatives(alternatives, isFinal) {
-    // Check if any alternative contains the wake word "AD"
     let wakeDetected = false;
     const strippedCommands = [];
 
     alternatives.forEach(alt => {
       if (WAKE_REGEX.test(alt)) {
         wakeDetected = true;
-        const afterWake = alt.replace(/^.*?\b(hey\s*ad|ok\s*ad|hello\s*ad|ad|a\s*d|adi|ed|ady)\b[\s,:-]*/i, "").trim();
+        const afterWake = alt.replace(/^.*?\b(hey\s*ad|ok\s*ad|hello\s*ad|ad|a\s*d|adi|ed|ady|ade|80|eighty|id|hd|ai|ready|lady)\b[\s,:-]*/i, "").trim();
         if (afterWake) strippedCommands.push(afterWake);
       }
     });
 
-    // Case 1: User is in Standby and says "AD" (or "AD play Genda Phool")
     if (!isAwakeForCommand) {
       if (wakeDetected) {
-        enterAwakeState();
+        enterAwakeState(strippedCommands.length > 0);
         if (strippedCommands.length) {
-          // User spoke "AD + command" in one breath!
           executeCommandAfterWake(strippedCommands, isFinal);
         }
+      } else if (alternatives[0]) {
+        // Standby live feedback so user sees mic is hearing audio
+        setVoiceUI(`👂 Standby (Heard: "${alternatives[0]}") — Say "AD"`, "standby");
       }
       return;
     }
 
-    // Case 2: Already Awake after hearing "AD", now listening to command
     const cmdsToUse = strippedCommands.length ? strippedCommands : alternatives;
-    // Ignore bare "AD" repetition while already awake
-    if (cmdsToUse.every(c => WAKE_REGEX.test(c) && c.trim().length <= 4)) return;
+    if (cmdsToUse.every(c => WAKE_REGEX.test(c) && c.trim().length <= 5)) return;
 
     executeCommandAfterWake(cmdsToUse, isFinal);
   }
@@ -4127,11 +4124,10 @@ function startVisualizerLoop() {
 
   function startWakeWordListener() {
     if (!SpeechRec) {
-      setVoiceUI("⚠️ Voice not supported in this browser", "off");
+      setVoiceUI("⚠️ Voice not supported in this browser/APK", "off");
       return;
     }
 
-    // Unlock SpeechSynthesis on user tap
     if ("speechSynthesis" in window) {
       try {
         const u = new SpeechSynthesisUtterance("");
@@ -4160,15 +4156,15 @@ function startVisualizerLoop() {
       recognition.onerror = e => {
         if (e.error === "not-allowed" || e.error === "service-not-allowed") {
           wakeModeEnabled = false;
-          returnToStandby("❌ Mic permission blocked");
+          returnToStandby("❌ Mic permission blocked — allow in App/Browser settings");
           return;
         }
-        if (wakeModeEnabled) restartTimer = setTimeout(safeStartRecognition, 350);
+        if (wakeModeEnabled) restartTimer = setTimeout(safeStartRecognition, 300);
       };
 
       recognition.onend = () => {
         if (wakeModeEnabled) {
-          restartTimer = setTimeout(safeStartRecognition, 220);
+          restartTimer = setTimeout(safeStartRecognition, 180);
         }
       };
     }
