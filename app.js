@@ -3035,3 +3035,114 @@ function startVisualizerLoop() {
     }
   });
 })();
+/* ==================== SMART BEAT-TRIGGERED EXTRA BASS (DYNAMIC SUB-BASS BOOSTER) ==================== */
+(function initSmartBeatExtraBass() {
+  state.smartBeatBass = false;
+  let subBassFilter = null;
+  let beatMonitorStarted = false;
+  let freqData = null;
+
+  // 1. Sound Effect card me automatically "Beat Extra Bass" switch add karein
+  function injectBeatBassToggle() {
+    const compSlider = document.getElementById("compSlider");
+    if (!compSlider || document.getElementById("beatBassRow")) return;
+    const compRow = compSlider.closest("div");
+    if (!compRow || !compRow.parentElement) return;
+
+    const row = document.createElement("div");
+    row.id = "beatBassRow";
+    row.style.cssText = "display:flex;align-items:center;justify-content:space-between;margin:10px 0 12px;padding:8px 12px;border-radius:12px;background:rgba(168,85,247,0.12);border:1px solid rgba(192,132,252,0.28);";
+    row.innerHTML = `
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span style="font-size:15px;">🔥</span>
+        <div>
+          <div style="font-size:13px;font-weight:600;color:#f3e8ff;">Beat Extra Bass</div>
+          <div id="beatBassMeterText" style="font-size:10.5px;color:#c084fc;">Auto-boosts sub-bass on beats</div>
+        </div>
+      </div>
+      <label class="switch" style="transform:scale(0.9);">
+        <input type="checkbox" id="beatBassToggle">
+        <span class="slider round"></span>
+      </label>
+    `;
+    compRow.parentElement.insertBefore(row, compRow.nextSibling);
+
+    const toggle = document.getElementById("beatBassToggle");
+    toggle.onchange = () => {
+      initAudioGraph();
+      if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+      state.smartBeatBass = toggle.checked;
+      ensureSubBassNode();
+      startBeatBassLoop();
+      if (!state.smartBeatBass && subBassFilter && audioCtx) {
+        subBassFilter.gain.setTargetAtTime(0, audioCtx.currentTime, 0.03);
+        const meter = document.getElementById("beatBassMeterText");
+        if (meter) meter.textContent = "Auto-boosts sub-bass on beats";
+      }
+    };
+  }
+
+  // 2. Dedicated 55Hz Sub-Bass Lowshelf Node wire karein
+  function ensureSubBassNode() {
+    if (subBassFilter || !audioCtx || !gainNode || !analyserNode) return;
+    try {
+      subBassFilter = audioCtx.createBiquadFilter();
+      subBassFilter.type = "lowshelf";
+      subBassFilter.frequency.value = 62;
+      subBassFilter.gain.value = 0;
+
+      gainNode.disconnect();
+      gainNode.connect(subBassFilter);
+      subBassFilter.connect(analyserNode);
+    } catch (_) {}
+  }
+
+  // 3. Real-Time Bass Beat Detector Loop
+  function startBeatBassLoop() {
+    if (beatMonitorStarted) return;
+    beatMonitorStarted = true;
+
+    function tick() {
+      requestAnimationFrame(tick);
+      if (!state.smartBeatBass || state.isRadioMode || !audioCtx || !analyserNode || audio.paused) {
+        if (subBassFilter && audioCtx) {
+          subBassFilter.gain.setTargetAtTime(0, audioCtx.currentTime, 0.05);
+        }
+        return;
+      }
+
+      ensureSubBassNode();
+      if (!subBassFilter) return;
+
+      if (!freqData || freqData.length !== analyserNode.frequencyBinCount) {
+        freqData = new Uint8Array(analyserNode.frequencyBinCount);
+      }
+      analyserNode.getByteFrequencyData(freqData);
+
+      // Low sub-bass bins (approx 30Hz - 120Hz) ki energy check karein
+      let bassSum = 0;
+      const bins = Math.min(8, freqData.length);
+      for (let i = 1; i < bins; i++) bassSum += freqData[i];
+      const bassAvg = bassSum / (bins - 1); // 0 to 255
+
+      // Threshold cross hote hi dynamic extra sub-bass punch dein
+      let extraDb = 0;
+      if (bassAvg > 145) {
+        extraDb = Math.min(13, ((bassAvg - 145) / 95) * 13);
+      }
+
+      subBassFilter.gain.setTargetAtTime(extraDb, audioCtx.currentTime, 0.012);
+
+      const meter = document.getElementById("beatBassMeterText");
+      if (meter) {
+        meter.textContent = extraDb > 1.5
+          ? `⚡ Bass Hit: +${extraDb.toFixed(1)} dB`
+          : "Listening for bass beats...";
+      }
+    }
+    tick();
+  }
+
+  document.addEventListener("DOMContentLoaded", injectBeatBassToggle);
+  if (document.readyState !== "loading") injectBeatBassToggle();
+})();
