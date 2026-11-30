@@ -4239,70 +4239,13 @@ function startVisualizerLoop() {
   document.addEventListener("DOMContentLoaded", bootNewFeatures);
   if (document.readyState !== "loading") bootNewFeatures();
 })();
-/* ==================== EQ TAB VOLUME & BOOST CLONE (LARGE FINGER-FRIENDLY + SPARK & FIRE FX) ==================== */
+/* ==================== EQ TAB VOLUME & BOOST CLONE (CLEAN SIZE + BIG SPARK & FIRE FX) ==================== */
 (function initEqVolumeClone() {
   if (!document.getElementById("adEqVolFxStyles")) {
     const st = document.createElement("style");
     st.id = "adEqVolFxStyles";
     st.textContent = `
-      /* Large Finger-Friendly Sliders */
-      .ad-big-slider {
-        -webkit-appearance: none;
-        appearance: none;
-        width: 100%;
-        height: 14px;
-        border-radius: 999px;
-        background: rgba(255, 255, 255, 0.12);
-        outline: none;
-        cursor: pointer;
-        margin: 8px 0 4px;
-        transition: box-shadow 0.2s ease;
-      }
-      .ad-big-slider.vol-bar {
-        background: linear-gradient(90deg, #00f5d4 var(--pct, 100%), rgba(255,255,255,0.12) var(--pct, 100%));
-        box-shadow: 0 0 12px rgba(0, 245, 212, 0.35);
-      }
-      .ad-big-slider.vol-bar::-webkit-slider-thumb {
-        -webkit-appearance: none;
-        width: 28px;
-        height: 28px;
-        border-radius: 50%;
-        background: radial-gradient(circle, #ffffff 20%, #00f5d4 75%);
-        border: 3px solid #041019;
-        box-shadow: 0 0 16px #00f5d4, 0 0 28px #a855f7;
-        cursor: pointer;
-      }
-      .ad-big-slider.fire-bar {
-        background: linear-gradient(90deg, #f59e0b 0%, #ef4444 var(--pct, 0%), rgba(255,255,255,0.12) var(--pct, 0%));
-        box-shadow: 0 0 16px rgba(239, 68, 68, 0.45);
-      }
-      .ad-big-slider.fire-bar::-webkit-slider-thumb {
-        -webkit-appearance: none;
-        width: 30px;
-        height: 30px;
-        border-radius: 50%;
-        background: radial-gradient(circle, #fef08a 15%, #f97316 55%, #dc2626 95%);
-        border: 3px solid #1f0704;
-        box-shadow: 0 0 18px #f97316, 0 0 32px #ef4444;
-        cursor: pointer;
-      }
-
-      /* Floating Big Value Pill Above Finger */
-      #adFloatingFxBadge {
-        position: fixed;
-        pointer-events: none;
-        z-index: 100000;
-        transform: translate(-50%, -100%);
-        padding: 5px 12px;
-        border-radius: 999px;
-        font-size: 14px;
-        font-weight: 800;
-        letter-spacing: 0.5px;
-        opacity: 0;
-        transition: opacity 0.15s ease;
-      }
-
-      /* 0-100% Cyan-Purple Spark Particle */
+      /* 0-100% Large Cyan-Purple Spark Particle */
       .ad-vol-spark {
         position: fixed;
         width: 7px;
@@ -4319,7 +4262,7 @@ function startVisualizerLoop() {
         100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.1); }
       }
 
-      /* 100-200% Rising Fire Flame & Ember Particle */
+      /* 100-200% Large Rising Fire Flame Particle */
       .ad-vol-fire {
         position: fixed;
         width: 14px;
@@ -4341,45 +4284,18 @@ function startVisualizerLoop() {
     document.head.appendChild(st);
   }
 
-  let badgeTimer = null;
-  function showAboveFingerBadge(x, y, text, isFire) {
-    let badge = document.getElementById("adFloatingFxBadge");
-    if (!badge) {
-      badge = document.createElement("div");
-      badge.id = "adFloatingFxBadge";
-      document.body.appendChild(badge);
-    }
-    badge.textContent = text;
-    badge.style.left = `${x}px`;
-    badge.style.top = `${Math.max(36, y - 48)}px`; // Ungli se 48px upar taaki saaf dikhe
-    if (isFire) {
-      badge.style.background = "linear-gradient(135deg, #f97316, #dc2626)";
-      badge.style.color = "#fef08a";
-      badge.style.boxShadow = "0 0 18px rgba(239, 68, 68, 0.85)";
-      badge.style.border = "1px solid #fde047";
-    } else {
-      badge.style.background = "linear-gradient(135deg, #06b6d4, #9333ea)";
-      badge.style.color = "#ffffff";
-      badge.style.boxShadow = "0 0 18px rgba(0, 245, 212, 0.8)";
-      badge.style.border = "1px solid #67e8f9";
-    }
-    badge.style.opacity = "1";
-    clearTimeout(badgeTimer);
-    badgeTimer = setTimeout(() => { badge.style.opacity = "0"; }, 650);
-  }
-
   let lastFxTime = 0;
+
   function spawnSparkAboveFinger(x, y) {
     const now = performance.now();
     if (now - lastFxTime < 35) return;
     lastFxTime = now;
 
-    // Ungli se 42px upar origin rakhein taaki finger ke neeche na chhupe
     const originY = Math.max(28, y - 42);
     for (let i = 0; i < 8; i++) {
       const sp = document.createElement("span");
       sp.className = "ad-vol-spark";
-      const angle = -Math.PI + Math.random() * Math.PI; // Upar ki taraf arc me failega
+      const angle = -Math.PI + Math.random() * Math.PI;
       const dist = 18 + Math.random() * 34;
       sp.style.left = `${x}px`;
       sp.style.top = `${originY}px`;
@@ -4395,7 +4311,6 @@ function startVisualizerLoop() {
     if (now - lastFxTime < 32) return;
     lastFxTime = now;
 
-    // Ungli se 44px upar aag ki laptein uthengi
     const originY = Math.max(30, y - 44);
     const flames = Math.max(4, Math.round(4 + intensity * 5));
     for (let i = 0; i < flames; i++) {
@@ -4418,7 +4333,7 @@ function startVisualizerLoop() {
     const max = Number(slider.max || 100);
     const val = Number(slider.value || 0);
     const ratio = (val - min) / Math.max(1, max - min);
-    const x = rect.left + 14 + ratio * (rect.width - 28);
+    const x = rect.left + 8 + ratio * (rect.width - 16);
     const y = rect.top + rect.height / 2;
     return { x, y, ratio };
   }
@@ -4432,20 +4347,20 @@ function startVisualizerLoop() {
     const card = document.createElement("div");
     card.id = "eqVolCloneCard";
     card.className = "ad-pro-card";
-    card.style.marginTop = "14px";
+    card.style.marginTop = "12px";
     card.innerHTML = `
       <div class="ad-pro-title">
-        <span>⚡ Master Volume (0–100%)</span>
-        <strong id="eqCloneVolVal" style="font-size:15px;color:#00f5d4;">${mainVol.value}%</strong>
+        <span>🔊 Master Volume</span>
+        <span id="eqCloneVolVal" style="font-size:12px;color:#00f5d4;">${mainVol.value}%</span>
       </div>
-      <input type="range" id="eqCloneVolSlider" class="ad-big-slider vol-bar" min="0" max="100" step="1" value="${mainVol.value}">
+      <input type="range" id="eqCloneVolSlider" min="0" max="100" step="1" value="${mainVol.value}" style="width:100%;accent-color:#00f5d4;cursor:pointer;">
 
-      <div id="eqCloneBoostWrap" style="margin-top:18px;display:${state.isRadioMode ? "none" : "block"};">
+      <div id="eqCloneBoostWrap" style="margin-top:14px;display:${state.isRadioMode ? "none" : "block"};">
         <div class="ad-pro-title">
-          <span>🔥 Turbo Fire Boost (100–200%)</span>
-          <strong id="eqCloneBoostVal" style="font-size:15px;color:#f97316;">${mainBoost ? mainBoost.value : 100}%</strong>
+          <span>🚀 Preamp Boost</span>
+          <span id="eqCloneBoostVal" style="font-size:12px;color:#f97316;">${mainBoost ? mainBoost.value : 100}%</span>
         </div>
-        <input type="range" id="eqCloneBoostSlider" class="ad-big-slider fire-bar" min="100" max="200" step="1" value="${mainBoost ? mainBoost.value : 100}">
+        <input type="range" id="eqCloneBoostSlider" min="100" max="200" step="1" value="${mainBoost ? mainBoost.value : 100}" style="width:100%;accent-color:#f97316;cursor:pointer;">
       </div>
     `;
 
@@ -4458,52 +4373,37 @@ function startVisualizerLoop() {
     const cloneBoost = document.getElementById("eqCloneBoostSlider");
     const cloneBoostLbl = document.getElementById("eqCloneBoostVal");
 
-    function updateBarFill(sl) {
-      const min = Number(sl.min || 0);
-      const max = Number(sl.max || 100);
-      const pct = ((Number(sl.value) - min) / Math.max(1, max - min)) * 100;
-      sl.style.setProperty("--pct", `${pct}%`);
-    }
-    updateBarFill(cloneVol);
-    if (cloneBoost) updateBarFill(cloneBoost);
-
-    // 0-100% Volume Handler + Spark Effect Above Finger
+    // 1. 0-100% Volume -> Sync + Large Spark Above Finger (No Floating Percentage Badge)
     cloneVol.oninput = () => {
-      updateBarFill(cloneVol);
       cloneVolLbl.textContent = `${cloneVol.value}%`;
       mainVol.value = cloneVol.value;
       mainVol.dispatchEvent(new Event("input"));
 
       const pos = getThumbScreenCoords(cloneVol);
       spawnSparkAboveFinger(pos.x, pos.y);
-      showAboveFingerBadge(pos.x, pos.y, `⚡ ${cloneVol.value}%`, false);
     };
 
-    // 100-200% Boost Handler + Fire Effect Above Finger
+    // 2. 100-200% Boost -> Sync + Large Fire Above Finger (No Floating Percentage Badge)
     if (cloneBoost && mainBoost) {
       cloneBoost.oninput = () => {
-        updateBarFill(cloneBoost);
         cloneBoostLbl.textContent = `${cloneBoost.value}%`;
         mainBoost.value = cloneBoost.value;
         mainBoost.dispatchEvent(new Event("input"));
 
         const pos = getThumbScreenCoords(cloneBoost);
         spawnFireAboveFinger(pos.x, pos.y, pos.ratio);
-        showAboveFingerBadge(pos.x, pos.y, `🔥 ${cloneBoost.value}%`, true);
       };
     }
 
-    // Main Player -> EQ Clone Sync
+    // 3. Main Player -> EQ Clone Sync
     mainVol.addEventListener("input", () => {
       cloneVol.value = mainVol.value;
-      updateBarFill(cloneVol);
       cloneVolLbl.textContent = `${mainVol.value}%`;
     });
 
     if (mainBoost && cloneBoost) {
       mainBoost.addEventListener("input", () => {
         cloneBoost.value = mainBoost.value;
-        updateBarFill(cloneBoost);
         cloneBoostLbl.textContent = `${mainBoost.value}%`;
       });
     }
