@@ -3734,74 +3734,192 @@ function startVisualizerLoop() {
   document.addEventListener("DOMContentLoaded", bootEqExtras);
   if (document.readyState !== "loading") bootEqExtras();
 })();
-/* ==================== CAR / DRIVE MODE HANDS-FREE VOICE CONTROL (MOBILE + DESKTOP FIXED) ==================== */
+/* ==================== CAR / DRIVE MODE VOICE CONTROL (NO AUDIO DUCKING / PUSH-TO-TALK) ==================== */
 (function initDriveVoiceControl() {
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   let recognition = null;
-  let voiceActive = false;
-  let restartTimer = null;
+  let isListening = false;
 
-  function setVoiceStatus(msg, isListening = false) {
+  const PHONETIC_FIXES = {
+    "gender": "genda",
+    "basta": "badshah",
+    "badsah": "badshah",
+    "ghana": "gaana",
+    "gan": "gaana",
+    "gana": "gaana",
+    "bajana": "bajao",
+    "chala": "chalu",
+    "roko": "pause",
+    "agla": "next",
+    "pichla": "prev",
+    "pichhla": "prev"
+  };
+
+  function normalizeText(str) {
+    let s = String(str || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+    Object.keys(PHONETIC_FIXES).forEach(wrong => {
+      s = s.replace(new RegExp(`\\b${wrong}\\b`, "g"), PHONETIC_FIXES[wrong]);
+    });
+    return s;
+  }
+
+  function phoneticCode(str) {
+    return normalizeText(str)
+      .replace(/ph/g, "f")
+      .replace(/bh/g, "b")
+      .replace(/sh/g, "s")
+      .replace(/th/g, "t")
+      .replace(/dh/g, "d")
+      .replace(/gh/g, "g")
+      .replace(/kh/g, "k")
+      .replace(/[aeiouy]/g, "")
+      .replace(/(.)\1+/g, "$1")
+      .trim();
+  }
+
+  function similarityScore(a, b) {
+    if (!a || !b) return 0;
+    if (a === b) return 1;
+    const m = a.length, n = b.length;
+    const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+    for (let i = 0; i <= m; i++) dp[i][0] = i;
+    for (let j = 0; j <= n; j++) dp[0][j] = j;
+    for (let i = 1; i <= m; i++) {
+      for (let j = 1; j <= n; j++) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+      }
+    }
+    return 1 - dp[m][n] / Math.max(m, n);
+  }
+
+  function findBestSongMatch(rawQuery) {
+    const cleanQ = normalizeText(rawQuery);
+    const phonQ = phoneticCode(rawQuery);
+    const pool = (Array.isArray(state.allSongs) && state.allSongs.length) ? state.allSongs : (state.songs || []);
+    if (!cleanQ || !pool.length) return null;
+
+    let bestSong = null;
+    let bestScore = 0;
+
+    pool.forEach(song => {
+      const title = normalizeText(song.title);
+      const artist = normalizeText(song.artist);
+      const full = `${title} ${artist}`.trim();
+
+      let score = 0;
+      if (title.includes(cleanQ) || artist.includes(cleanQ)) {
+        score = 0.95;
+      } else {
+        const qWords = cleanQ.split(" ");
+        const tWords = full.split(" ");
+        let wordMatches = 0;
+
+        qWords.forEach(qw => {
+          const pQw = phoneticCode(qw);
+          let maxW = 0;
+          tWords.forEach(tw => {
+            const sim = similarityScore(qw, tw);
+            const pSim = (pQw && phoneticCode(tw)) ? similarityScore(pQw, phoneticCode(tw)) : 0;
+            maxW = Math.max(maxW, sim, pSim * 0.92);
+          });
+          wordMatches += maxW;
+        });
+
+        const avgWordSim = wordMatches / qWords.length;
+        const wholePhonSim = similarityScore(phonQ, phoneticCode(title));
+        score = Math.max(avgWordSim, wholePhonSim * 0.9);
+      }
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestSong = song;
+      }
+    });
+
+    return bestScore >= 0.56 ? { song: bestSong, score: bestScore } : null;
+  }
+
+  function setVoiceStatus(msg, active = false) {
     const statusEl = document.getElementById("driveVoiceStatus");
     const btnEl = document.getElementById("driveVoiceBtn");
     if (statusEl) statusEl.textContent = msg;
     if (btnEl) {
-      btnEl.style.background = isListening
+      btnEl.style.background = active
         ? "linear-gradient(135deg, #ef4444, #9333ea)"
-        : "rgba(56, 189, 248, 0.18)";
-      btnEl.style.boxShadow = isListening ? "0 0 22px rgba(239, 68, 68, 0.75)" : "none";
-      btnEl.textContent = isListening ? "🛑 Stop Mic" : "🎙️ Voice Control";
+        : "linear-gradient(135deg, rgba(6,182,212,0.28), rgba(147,51,234,0.28))";
+      btnEl.style.boxShadow = active ? "0 0 24px rgba(239, 68, 68, 0.8)" : "0 0 12px rgba(56,189,248,0.25)";
+      btnEl.textContent = active ? "🎙️ Listening... Speak Now" : "🎙️ Tap & Speak Command";
     }
   }
 
-  function handleVoiceCommand(rawText) {
-    const cmd = rawText.toLowerCase().trim();
-    setVoiceStatus(`Heard: "${rawText}"`, true);
+  // Mic off hote hi OS ka audio session release karke full sound wapas layein
+  function releaseAudioFocusAndRestoreVolume() {
+    isListening = false;
+    setTimeout(() => {
+      const vol = Number(document.getElementById("volSlider")?.value || 25) / 100;
+      const boost = Number(document.getElementById("boostSlider")?.value || 100) / 100;
+      if (typeof audioCtx !== "undefined" && audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+      if (typeof gainNode !== "undefined" && gainNode && typeof audioCtx !== "undefined" && audioCtx) {
+        gainNode.gain.setTargetAtTime(vol * boost, audioCtx.currentTime, 0.05);
+      }
+      if (typeof radioAudio !== "undefined" && radioAudio) {
+        radioAudio.volume = vol;
+      }
+    }, 180);
+  }
 
-    if (cmd.includes("radio") || cmd.includes("fm")) {
+  function playMatchedSong(song) {
+    let idx = state.songs.findIndex(s => s.id === song.id);
+    if (idx === -1) {
+      state.songs.unshift(song);
+      idx = 0;
+    }
+    playSongAtIndex(idx);
+    setTimeout(() => {
+      const titleEl = document.getElementById("driveTrackTitle");
+      if (titleEl) titleEl.textContent = song.title;
+    }, 150);
+  }
+
+  function handleVoiceAlternatives(alternatives) {
+    const rawFirst = alternatives[0] || "";
+    const joinedNorm = alternatives.map(normalizeText);
+
+    if (joinedNorm.some(c => c.includes("radio") || c.includes("fm"))) {
+      setVoiceStatus("📻 Switched to Live Radio", false);
       document.getElementById("driveRadioModeBtn")?.click();
       return;
     }
 
-    if (cmd === "music" || cmd === "song" || cmd === "gaana" || cmd.includes("music mode")) {
+    if (joinedNorm.some(c => c === "music" || c === "song" || c === "gaana" || c === "music mode")) {
+      setVoiceStatus("🎵 Switched to Music", false);
       document.getElementById("driveMusicModeBtn")?.click();
       return;
     }
 
-    if (cmd.startsWith("play ") || cmd.startsWith("bajao ")) {
-      const query = cmd.replace(/^(play|bajao)\s+/, "").trim();
-      if (query && Array.isArray(state.songs)) {
-        const idx = state.songs.findIndex(s =>
-          (s.title || "").toLowerCase().includes(query) ||
-          (s.artist || "").toLowerCase().includes(query)
-        );
-        if (idx !== -1) {
-          playSongAtIndex(idx);
-          setTimeout(() => {
-            const titleEl = document.getElementById("driveTrackTitle");
-            if (titleEl) titleEl.textContent = state.songs[idx].title;
-          }, 150);
-          return;
-        }
-      }
-    }
-
-    if (cmd.includes("next") || cmd.includes("agla") || cmd.includes("change")) {
+    if (joinedNorm.some(c => c.includes("next") || c.includes("change"))) {
+      setVoiceStatus("⏭ Next Track", false);
       document.getElementById("driveNextBtn")?.click();
       return;
     }
-    if (cmd.includes("prev") || cmd.includes("back") || cmd.includes("pichla") || cmd.includes("pichhla")) {
+    if (joinedNorm.some(c => c.includes("prev") || c.includes("back"))) {
+      setVoiceStatus("⏮ Previous Track", false);
       document.getElementById("drivePrevBtn")?.click();
       return;
     }
 
-    if (cmd.includes("pause") || cmd.includes("stop") || cmd.includes("roko") || cmd.includes("band")) {
+    if (joinedNorm.some(c => c === "pause" || c === "stop" || c === "band" || c === "band karo")) {
+      setVoiceStatus("⏸ Paused", false);
       if ((state.isRadioMode && !radioAudio.paused) || (!state.isRadioMode && !audio.paused)) {
         document.getElementById("drivePlayBtn")?.click();
       }
       return;
     }
-    if (cmd.includes("play") || cmd.includes("chalu") || cmd.includes("start")) {
+    if (joinedNorm.some(c => c === "play" || c === "chalu" || c === "chalu karo" || c === "start")) {
+      setVoiceStatus("▶ Playing", false);
       if ((state.isRadioMode && radioAudio.paused) || (!state.isRadioMode && audio.paused)) {
         document.getElementById("drivePlayBtn")?.click();
       }
@@ -3809,90 +3927,98 @@ function startVisualizerLoop() {
     }
 
     const volSlider = document.getElementById("volSlider");
-    if (volSlider && (cmd.includes("volume up") || cmd.includes("awaz badhao") || cmd.includes("tez"))) {
+    if (volSlider && joinedNorm.some(c => c.includes("volume up") || c.includes("awaz badhao") || c.includes("tez"))) {
       volSlider.value = Math.min(100, Number(volSlider.value) + 20);
       volSlider.dispatchEvent(new Event("input"));
+      setVoiceStatus(`🔊 Volume ${volSlider.value}%`, false);
       return;
     }
-    if (volSlider && (cmd.includes("volume down") || cmd.includes("awaz kam") || cmd.includes("slow"))) {
+    if (volSlider && joinedNorm.some(c => c.includes("volume down") || c.includes("awaz kam") || c.includes("slow"))) {
       volSlider.value = Math.max(10, Number(volSlider.value) - 20);
       volSlider.dispatchEvent(new Event("input"));
+      setVoiceStatus(`🔉 Volume ${volSlider.value}%`, false);
       return;
     }
-    if (cmd.includes("bass")) {
+    if (joinedNorm.some(c => c.includes("bass"))) {
       const beatTgl = document.getElementById("beatBassToggle");
       if (beatTgl && !beatTgl.checked) {
         beatTgl.checked = true;
         beatTgl.dispatchEvent(new Event("change"));
       }
+      setVoiceStatus("🔥 Beat Extra Bass ON", false);
+      return;
+    }
+
+    let bestOverall = null;
+    alternatives.forEach(alt => {
+      const stripped = alt.replace(/^(play|bajao|gaana|gana|song)\s+/i, "").trim();
+      const match = findBestSongMatch(stripped || alt);
+      if (match && (!bestOverall || match.score > bestOverall.score)) {
+        bestOverall = match;
+      }
+    });
+
+    if (bestOverall && bestOverall.song) {
+      setVoiceStatus(`🎵 Playing: ${bestOverall.song.title}`, false);
+      playMatchedSong(bestOverall.song);
+    } else {
+      setVoiceStatus(`Heard: "${rawFirst}" — Tap & try again`, false);
     }
   }
 
-  function safeStartRecognition() {
-    if (!voiceActive || !recognition) return;
-    clearTimeout(restartTimer);
+  function triggerSingleVoiceCommand() {
+    if (!SpeechRec) {
+      setVoiceStatus("⚠️ Voice not supported in this browser", false);
+      return;
+    }
+    if (isListening && recognition) {
+      try { recognition.stop(); } catch (_) {}
+      releaseAudioFocusAndRestoreVolume();
+      setVoiceStatus("Tap button & say Song Name, Next, Radio, Pause", false);
+      return;
+    }
+
+    recognition = new SpeechRec();
+    recognition.lang = "en-IN";
+    recognition.continuous = false; // Sirf 1 command sunega, phir mic release kar dega
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 5;
+
+    recognition.onstart = () => {
+      isListening = true;
+      setVoiceStatus("🎙️ Listening... Say Song Name, Next, Radio, Pause", true);
+    };
+
+    recognition.onresult = e => {
+      const res = e.results?.[0];
+      if (!res) return;
+      const alts = [];
+      for (let i = 0; i < res.length; i++) {
+        if (res[i]?.transcript) alts.push(res[i].transcript);
+      }
+      if (alts.length) handleVoiceAlternatives(alts);
+    };
+
+    recognition.onerror = e => {
+      isListening = false;
+      releaseAudioFocusAndRestoreVolume();
+      if (e.error === "not-allowed") {
+        setVoiceStatus("❌ Mic permission blocked", false);
+      } else {
+        setVoiceStatus("Tap button & speak clearly", false);
+      }
+    };
+
+    recognition.onend = () => {
+      // Command khatam hote hi mic release -> main sound turant full quality par wapas!
+      releaseAudioFocusAndRestoreVolume();
+    };
+
     try {
       recognition.start();
-    } catch (_) {}
-  }
-
-  function startVoiceRecognition() {
-    if (!SpeechRec) {
-      setVoiceStatus("⚠️ Voice not supported in this browser (Use Chrome)", false);
-      return;
+    } catch (_) {
+      releaseAudioFocusAndRestoreVolume();
     }
-    if (location.protocol !== "https:" && location.hostname !== "localhost") {
-      setVoiceStatus("⚠️ Mic requires HTTPS", false);
-      return;
-    }
-
-    if (!recognition) {
-      recognition = new SpeechRec();
-      recognition.lang = "en-IN";
-      recognition.continuous = false; // Mobile Chrome ke liye false zyada reliable hai
-      recognition.interimResults = false;
-      recognition.maxAlternatives = 1;
-
-      recognition.onstart = () => {
-        setVoiceStatus("🎙️ Listening... Say Next, Pause, Radio, Play [Song]", true);
-      };
-
-      recognition.onresult = e => {
-        const transcript = e.results?.[0]?.[0]?.transcript;
-        if (transcript) handleVoiceCommand(transcript);
-      };
-
-      recognition.onerror = e => {
-        if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-          voiceActive = false;
-          setVoiceStatus("❌ Mic permission blocked — allow in browser settings", false);
-          return;
-        }
-        if (voiceActive) {
-          restartTimer = setTimeout(safeStartRecognition, 500);
-        }
-      };
-
-      recognition.onend = () => {
-        if (voiceActive) {
-          restartTimer = setTimeout(safeStartRecognition, 350);
-        } else {
-          setVoiceStatus("Tap Mic & say: Next, Pause, Radio, Play [Song]", false);
-        }
-      };
-    }
-
-    voiceActive = true;
-    safeStartRecognition();
-  }
-
-  function stopVoiceRecognition() {
-    voiceActive = false;
-    clearTimeout(restartTimer);
-    if (recognition) {
-      try { recognition.abort(); } catch (_) {}
-    }
-    setVoiceStatus("Tap Mic & say: Next, Pause, Radio, Play [Song]", false);
   }
 
   function injectVoiceBarIntoDriveOverlay() {
@@ -3903,21 +4029,20 @@ function startVisualizerLoop() {
     bar.id = "driveVoiceBar";
     bar.style.cssText = "text-align:center;margin-top:6px;";
     bar.innerHTML = `
-      <button id="driveVoiceBtn" type="button" style="padding:12px 24px;border-radius:999px;border:1px solid rgba(56,189,248,0.55);background:rgba(56,189,248,0.18);color:#fff;font-size:15px;font-weight:700;cursor:pointer;">
-        🎙️ Voice Control
+      <button id="driveVoiceBtn" type="button" style="width:100%;max-width:320px;padding:15px 24px;border-radius:18px;border:1px solid rgba(56,189,248,0.6);background:linear-gradient(135deg,rgba(6,182,212,0.28),rgba(147,51,234,0.28));color:#fff;font-size:16px;font-weight:800;cursor:pointer;">
+        🎙️ Tap & Speak Command
       </button>
       <div id="driveVoiceStatus" style="font-size:12px;color:#7dd3fc;margin-top:8px;">
-        Tap Mic & say: Next, Pause, Radio, Play [Song]
+        Tap button & say Song Name, Next, Radio, Pause
       </div>
     `;
     ov.insertBefore(bar, ov.lastElementChild);
 
-    document.getElementById("driveVoiceBtn").onclick = () => {
-      if (voiceActive) stopVoiceRecognition();
-      else startVoiceRecognition();
-    };
-
-    document.getElementById("exitDriveModeBtn")?.addEventListener("click", stopVoiceRecognition);
+    document.getElementById("driveVoiceBtn").onclick = triggerSingleVoiceCommand;
+    document.getElementById("exitDriveModeBtn")?.addEventListener("click", () => {
+      if (recognition) { try { recognition.abort(); } catch (_) {} }
+      releaseAudioFocusAndRestoreVolume();
+    });
   }
 
   document.addEventListener("click", e => {
