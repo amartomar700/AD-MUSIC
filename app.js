@@ -3734,14 +3734,19 @@ function startVisualizerLoop() {
   document.addEventListener("DOMContentLoaded", bootEqExtras);
   if (document.readyState !== "loading") bootEqExtras();
 })();
-/* ==================== CAR / DRIVE MODE VOICE ASSISTANT (SINGLE-SHOT + VOICE REPLY FIXED) ==================== */
+/* ==================== CAR / DRIVE MODE WAKE-WORD ("AD") VOICE ASSISTANT ==================== */
 (function initDriveVoiceControl() {
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   let recognition = null;
-  let isListening = false;
+  let wakeModeEnabled = false;
+  let isAwakeForCommand = false;
+  let awakeTimeout = null;
+  let restartTimer = null;
   let commandExecuted = false;
-  let autoStopTimer = null;
-  let savedVolumeBeforeMic = null;
+  let savedVolumeBeforeCommand = null;
+
+  // Wake-word variations that speech recognition hears when user says "AD"
+  const WAKE_REGEX = /\b(ad|a\s*d|adi|ed|ady|hey\s*ad|ok\s*ad|hello\s*ad)\b/i;
 
   const PHONETIC_FIXES = {
     "gender": "genda",
@@ -3809,7 +3814,24 @@ function startVisualizerLoop() {
     return 1 - dp[m][n] / Math.max(m, n);
   }
 
-  // Mic poori tarah band hone ke baad hi app bolkar batayegi ki aapne kya bola
+  // Pleasant wake chime using Web Audio API
+  function playWakeChime() {
+    try {
+      const ctx = (typeof audioCtx !== "undefined" && audioCtx) ? audioCtx : new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
+      osc.frequency.setValueAtTime(880, ctx.currentTime + 0.09); // A5
+      g.gain.setValueAtTime(0.18, ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.24);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.25);
+    } catch (_) {}
+  }
+
   function speakReply(text) {
     if (!("speechSynthesis" in window) || !text) return;
     setTimeout(() => {
@@ -3817,17 +3839,19 @@ function startVisualizerLoop() {
         window.speechSynthesis.cancel();
         const utter = new SpeechSynthesisUtterance(text);
         utter.lang = "en-IN";
-        utter.rate = 1.05;
+        utter.rate = 1.08;
         utter.volume = 1.0;
         window.speechSynthesis.speak(utter);
       } catch (_) {}
-    }, 260);
+    }, 180);
   }
 
-  function dipMusicForListening() {
+  function dipMusicForCommand() {
     const volSlider = document.getElementById("volSlider");
-    savedVolumeBeforeMic = Number(volSlider?.value || 25);
-    const dipVol = Math.min(savedVolumeBeforeMic, 8) / 100;
+    if (savedVolumeBeforeCommand === null) {
+      savedVolumeBeforeCommand = Number(volSlider?.value || 25);
+    }
+    const dipVol = Math.min(savedVolumeBeforeCommand, 8) / 100;
     const boost = Number(document.getElementById("boostSlider")?.value || 100) / 100;
 
     if (typeof gainNode !== "undefined" && gainNode && typeof audioCtx !== "undefined" && audioCtx) {
@@ -3838,43 +3862,70 @@ function startVisualizerLoop() {
     }
   }
 
-  function forceStopMicAndRestore() {
-    isListening = false;
-    clearTimeout(autoStopTimer);
-    if (recognition) {
-      try { recognition.abort(); } catch (_) {}
-      recognition = null;
+  function restoreMusicVolume() {
+    const targetVolPct = savedVolumeBeforeCommand !== null
+      ? savedVolumeBeforeCommand
+      : Number(document.getElementById("volSlider")?.value || 25);
+    savedVolumeBeforeCommand = null;
+    const vol = targetVolPct / 100;
+    const boost = Number(document.getElementById("boostSlider")?.value || 100) / 100;
+
+    if (typeof audioCtx !== "undefined" && audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
     }
-
-    setTimeout(() => {
-      const targetVolPct = savedVolumeBeforeMic !== null
-        ? savedVolumeBeforeMic
-        : Number(document.getElementById("volSlider")?.value || 25);
-      const vol = targetVolPct / 100;
-      const boost = Number(document.getElementById("boostSlider")?.value || 100) / 100;
-
-      if (typeof audioCtx !== "undefined" && audioCtx && audioCtx.state === "suspended") {
-        audioCtx.resume().catch(() => {});
-      }
-      if (typeof gainNode !== "undefined" && gainNode && typeof audioCtx !== "undefined" && audioCtx) {
-        gainNode.gain.setTargetAtTime(vol * boost, audioCtx.currentTime, 0.05);
-      }
-      if (typeof radioAudio !== "undefined" && radioAudio) {
-        radioAudio.volume = vol;
-      }
-    }, 160);
+    if (typeof gainNode !== "undefined" && gainNode && typeof audioCtx !== "undefined" && audioCtx) {
+      gainNode.gain.setTargetAtTime(vol * boost, audioCtx.currentTime, 0.05);
+    }
+    if (typeof radioAudio !== "undefined" && radioAudio) {
+      radioAudio.volume = vol;
+    }
   }
 
-  function setVoiceStatus(msg, active = false) {
+  function setVoiceUI(msg, mode = "off") {
+    // mode: "off" | "standby" | "awake"
     const statusEl = document.getElementById("driveVoiceStatus");
     const btnEl = document.getElementById("driveVoiceBtn");
     if (statusEl) statusEl.textContent = msg;
-    if (btnEl) {
-      btnEl.style.background = active
-        ? "linear-gradient(135deg, #ef4444, #9333ea)"
-        : "linear-gradient(135deg, rgba(6,182,212,0.28), rgba(147,51,234,0.28))";
-      btnEl.style.boxShadow = active ? "0 0 26px rgba(239, 68, 68, 0.85)" : "0 0 12px rgba(56,189,248,0.25)";
-      btnEl.textContent = active ? "🎙️ Listening... (Tap to Stop)" : "🎙️ Tap & Speak Command";
+    if (!btnEl) return;
+
+    if (mode === "awake") {
+      btnEl.style.background = "linear-gradient(135deg, #10b981, #06b6d4)";
+      btnEl.style.boxShadow = "0 0 28px rgba(16, 185, 129, 0.9)";
+      btnEl.textContent = "🟢 AD Listening... Speak Command!";
+    } else if (mode === "standby") {
+      btnEl.style.background = "linear-gradient(135deg, rgba(147,51,234,0.45), rgba(6,182,212,0.35))";
+      btnEl.style.boxShadow = "0 0 16px rgba(168, 85, 247, 0.55)";
+      btnEl.textContent = '👂 Wake Word "AD" ON (Tap to Stop)';
+    } else {
+      btnEl.style.background = "linear-gradient(135deg, rgba(6,182,212,0.28), rgba(147,51,234,0.28))";
+      btnEl.style.boxShadow = "0 0 12px rgba(56,189,248,0.25)";
+      btnEl.textContent = '🎙️ Enable Wake Word "AD"';
+    }
+  }
+
+  function enterAwakeState() {
+    isAwakeForCommand = true;
+    commandExecuted = false;
+    playWakeChime();
+    dipMusicForCommand();
+    setVoiceUI("🟢 AD Active! Say Song Name, Next, Marathi, DJ, Radio...", "awake");
+
+    clearTimeout(awakeTimeout);
+    awakeTimeout = setTimeout(() => {
+      if (isAwakeForCommand) {
+        returnToStandby('Say "AD" anytime to give a command');
+      }
+    }, 6000);
+  }
+
+  function returnToStandby(statusMsg = '👂 Standby — Say "AD" to command') {
+    isAwakeForCommand = false;
+    clearTimeout(awakeTimeout);
+    restoreMusicVolume();
+    if (wakeModeEnabled) {
+      setVoiceUI(statusMsg, "standby");
+    } else {
+      setVoiceUI('Tap button & say "AD" before any command', "off");
     }
   }
 
@@ -3939,7 +3990,7 @@ function startVisualizerLoop() {
     }, 150);
   }
 
-  function playCategoryMix(filterFn, label) {
+  function playCategoryMix(filterFn) {
     const pool = (Array.isArray(state.allSongs) && state.allSongs.length) ? state.allSongs : (state.songs || []);
     const matched = pool.filter(filterFn);
     if (!matched.length) return false;
@@ -3953,62 +4004,62 @@ function startVisualizerLoop() {
     return true;
   }
 
-  function handleVoiceAlternatives(alternatives, isFinal) {
+  function executeCommandAfterWake(cmdAlternatives, isFinal) {
     if (commandExecuted) return;
-    const rawFirst = alternatives[0] || "";
-    const joinedNorm = alternatives.map(normalizeText);
-
+    const rawFirst = cmdAlternatives[0] || "";
+    const joinedNorm = cmdAlternatives.map(normalizeText);
     let replyToSpeak = null;
+    let statusBanner = "";
 
     if (joinedNorm.some(c => c.includes("radio") || c.includes("fm"))) {
       commandExecuted = true;
-      setVoiceStatus(`🗣️ "${rawFirst}" → 📻 Live Radio`, false);
+      statusBanner = `🗣️ AD → 📻 Live Radio`;
       document.getElementById("driveRadioModeBtn")?.click();
       replyToSpeak = "Live Radio";
     } else if (joinedNorm.some(c => c === "music" || c === "song" || c === "gaana" || c === "music mode")) {
       commandExecuted = true;
-      setVoiceStatus(`🗣️ "${rawFirst}" → 🎵 Music Mode`, false);
+      statusBanner = `🗣️ AD → 🎵 Music Mode`;
       document.getElementById("driveMusicModeBtn")?.click();
       replyToSpeak = "Music mode";
     } else if (joinedNorm.some(c => c.includes("next") || c.includes("change"))) {
       commandExecuted = true;
-      setVoiceStatus(`🗣️ "${rawFirst}" → ⏭ Next Track`, false);
+      statusBanner = `🗣️ AD → ⏭ Next Song`;
       document.getElementById("driveNextBtn")?.click();
       replyToSpeak = "Next song";
     } else if (joinedNorm.some(c => c.includes("prev") || c.includes("back"))) {
       commandExecuted = true;
-      setVoiceStatus(`🗣️ "${rawFirst}" → ⏮ Previous Track`, false);
+      statusBanner = `🗣️ AD → ⏮ Previous Song`;
       document.getElementById("drivePrevBtn")?.click();
       replyToSpeak = "Previous song";
     } else if (joinedNorm.some(c => c === "pause" || c === "stop" || c === "band" || c === "band karo")) {
       commandExecuted = true;
-      setVoiceStatus(`🗣️ "${rawFirst}" → ⏸ Paused`, false);
+      statusBanner = `🗣️ AD → ⏸ Paused`;
       if ((state.isRadioMode && !radioAudio.paused) || (!state.isRadioMode && !audio.paused)) {
         document.getElementById("drivePlayBtn")?.click();
       }
       replyToSpeak = "Paused";
     } else if (joinedNorm.some(c => c === "play" || c === "chalu" || c === "chalu karo" || c === "start")) {
       commandExecuted = true;
-      setVoiceStatus(`🗣️ "${rawFirst}" → ▶ Playing`, false);
+      statusBanner = `🗣️ AD → ▶ Playing`;
       if ((state.isRadioMode && radioAudio.paused) || (!state.isRadioMode && audio.paused)) {
         document.getElementById("drivePlayBtn")?.click();
       }
       replyToSpeak = "Playing";
-    } else if (joinedNorm.some(c => c.includes("marathi")) && playCategoryMix(s => (s.language || "").toLowerCase().includes("marathi"), "Marathi")) {
+    } else if (joinedNorm.some(c => c.includes("marathi")) && playCategoryMix(s => (s.language || "").toLowerCase().includes("marathi"))) {
       commandExecuted = true;
-      setVoiceStatus(`🗣️ "${rawFirst}" → 🎶 Marathi Songs`, false);
+      statusBanner = `🗣️ AD → 🎶 Marathi Songs`;
       replyToSpeak = "Playing Marathi songs";
-    } else if (joinedNorm.some(c => c.includes("punjabi")) && playCategoryMix(s => (s.language || "").toLowerCase().includes("punjabi"), "Punjabi")) {
+    } else if (joinedNorm.some(c => c.includes("punjabi")) && playCategoryMix(s => (s.language || "").toLowerCase().includes("punjabi"))) {
       commandExecuted = true;
-      setVoiceStatus(`🗣️ "${rawFirst}" → 🎶 Punjabi Songs`, false);
+      statusBanner = `🗣️ AD → 🎶 Punjabi Songs`;
       replyToSpeak = "Playing Punjabi songs";
-    } else if (joinedNorm.some(c => c.includes("dj") || c.includes("remix")) && playCategoryMix(s => (s.category || "").toLowerCase().includes("dj"), "DJ")) {
+    } else if (joinedNorm.some(c => c.includes("dj") || c.includes("remix")) && playCategoryMix(s => (s.category || "").toLowerCase().includes("dj"))) {
       commandExecuted = true;
-      setVoiceStatus(`🗣️ "${rawFirst}" → 🎶 DJ Mix`, false);
-      replyToSpeak = "Playing DJ songs";
+      statusBanner = `🗣️ AD → 🎶 DJ Mix`;
+      replyToSpeak = "Playing DJ mix";
     } else {
       let bestOverall = null;
-      alternatives.forEach(alt => {
+      cmdAlternatives.forEach(alt => {
         const stripped = alt.replace(/^(play|bajao|gaana|gana|song)\s+/i, "").trim();
         const match = findBestSongMatch(stripped || alt);
         if (match && (!bestOverall || match.score > bestOverall.score)) {
@@ -4018,98 +4069,123 @@ function startVisualizerLoop() {
 
       if (bestOverall && bestOverall.song && (isFinal || bestOverall.score >= 0.78)) {
         commandExecuted = true;
-        setVoiceStatus(`🗣️ "${rawFirst}" → 🎵 ${bestOverall.song.title}`, false);
+        statusBanner = `🗣️ AD → 🎵 ${bestOverall.song.title}`;
         playMatchedSong(bestOverall.song);
         replyToSpeak = `Playing ${bestOverall.song.title}`;
       }
     }
 
     if (commandExecuted) {
-      forceStopMicAndRestore();
+      returnToStandby(statusBanner);
       if (replyToSpeak) speakReply(replyToSpeak);
-    } else if (isFinal) {
-      setVoiceStatus(`🗣️ Aapne bola: "${rawFirst}" (Match nahi mila)`, false);
-      forceStopMicAndRestore();
-      speakReply(`You said ${rawFirst}, song not found`);
-    } else {
-      setVoiceStatus(`🎙️ "${rawFirst}"...`, true);
+    } else if (isFinal && rawFirst) {
+      returnToStandby(`🗣️ Aapne bola: "${rawFirst}" (Say "AD" again)`);
+      speakReply(`You said ${rawFirst}, not found`);
+    } else if (rawFirst) {
+      setVoiceUI(`🟢 AD Heard: "${rawFirst}"...`, "awake");
     }
   }
 
-  function triggerSingleVoiceCommand() {
-    if (!SpeechRec) {
-      setVoiceStatus("⚠️ Voice not supported in this browser", false);
+  function processSpeechAlternatives(alternatives, isFinal) {
+    // Check if any alternative contains the wake word "AD"
+    let wakeDetected = false;
+    const strippedCommands = [];
+
+    alternatives.forEach(alt => {
+      if (WAKE_REGEX.test(alt)) {
+        wakeDetected = true;
+        const afterWake = alt.replace(/^.*?\b(hey\s*ad|ok\s*ad|hello\s*ad|ad|a\s*d|adi|ed|ady)\b[\s,:-]*/i, "").trim();
+        if (afterWake) strippedCommands.push(afterWake);
+      }
+    });
+
+    // Case 1: User is in Standby and says "AD" (or "AD play Genda Phool")
+    if (!isAwakeForCommand) {
+      if (wakeDetected) {
+        enterAwakeState();
+        if (strippedCommands.length) {
+          // User spoke "AD + command" in one breath!
+          executeCommandAfterWake(strippedCommands, isFinal);
+        }
+      }
       return;
     }
 
-    // Unlock SpeechSynthesis on user tap so Android/Chrome allows voice reply
+    // Case 2: Already Awake after hearing "AD", now listening to command
+    const cmdsToUse = strippedCommands.length ? strippedCommands : alternatives;
+    // Ignore bare "AD" repetition while already awake
+    if (cmdsToUse.every(c => WAKE_REGEX.test(c) && c.trim().length <= 4)) return;
+
+    executeCommandAfterWake(cmdsToUse, isFinal);
+  }
+
+  function safeStartRecognition() {
+    if (!wakeModeEnabled || !recognition) return;
+    clearTimeout(restartTimer);
+    try { recognition.start(); } catch (_) {}
+  }
+
+  function startWakeWordListener() {
+    if (!SpeechRec) {
+      setVoiceUI("⚠️ Voice not supported in this browser", "off");
+      return;
+    }
+
+    // Unlock SpeechSynthesis on user tap
     if ("speechSynthesis" in window) {
       try {
-        const unlock = new SpeechSynthesisUtterance("");
-        unlock.volume = 0;
-        window.speechSynthesis.speak(unlock);
+        const u = new SpeechSynthesisUtterance("");
+        u.volume = 0;
+        window.speechSynthesis.speak(u);
       } catch (_) {}
     }
 
-    if (isListening) {
-      forceStopMicAndRestore();
-      setVoiceStatus("Mic stopped — Tap to speak again", false);
-      return;
-    }
+    if (!recognition) {
+      recognition = new SpeechRec();
+      recognition.lang = "en-IN";
+      recognition.continuous = false;
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 5;
 
-    commandExecuted = false;
-    recognition = new SpeechRec();
-    recognition.lang = "en-IN";
-    recognition.continuous = false; // Sirf 1 baar sunega, kabhi continue ON nahi rahega
-    recognition.interimResults = true;
-    recognition.maxAlternatives = 5;
-
-    recognition.onstart = () => {
-      isListening = true;
-      dipMusicForListening();
-      setVoiceStatus("🎙️ Listening... (5 sec)", true);
-
-      // Safety timer: 5.5 second me mic har haal me band ho jayega
-      clearTimeout(autoStopTimer);
-      autoStopTimer = setTimeout(() => {
-        if (isListening && !commandExecuted) {
-          setVoiceStatus("⏱️ Time out — Tap & speak again", false);
-          forceStopMicAndRestore();
+      recognition.onresult = e => {
+        const res = e.results?.[0];
+        if (!res) return;
+        const alts = [];
+        for (let i = 0; i < res.length; i++) {
+          if (res[i]?.transcript) alts.push(res[i].transcript);
         }
-      }, 5500);
-    };
+        if (alts.length) processSpeechAlternatives(alts, res.isFinal);
+      };
 
-    recognition.onresult = e => {
-      const res = e.results?.[0];
-      if (!res) return;
-      const alts = [];
-      for (let i = 0; i < res.length; i++) {
-        if (res[i]?.transcript) alts.push(res[i].transcript);
-      }
-      if (alts.length) handleVoiceAlternatives(alts, res.isFinal);
-    };
+      recognition.onerror = e => {
+        if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+          wakeModeEnabled = false;
+          returnToStandby("❌ Mic permission blocked");
+          return;
+        }
+        if (wakeModeEnabled) restartTimer = setTimeout(safeStartRecognition, 350);
+      };
 
-    recognition.onerror = e => {
-      forceStopMicAndRestore();
-      if (e.error === "not-allowed") {
-        setVoiceStatus("❌ Mic permission blocked", false);
-      } else if (!commandExecuted) {
-        setVoiceStatus("Tap button & speak clearly", false);
-      }
-    };
-
-    recognition.onend = () => {
-      if (isListening) {
-        setVoiceStatus("Tap button & say Song Name, Next, Radio", false);
-        forceStopMicAndRestore();
-      }
-    };
-
-    try {
-      recognition.start();
-    } catch (_) {
-      forceStopMicAndRestore();
+      recognition.onend = () => {
+        if (wakeModeEnabled) {
+          restartTimer = setTimeout(safeStartRecognition, 220);
+        }
+      };
     }
+
+    wakeModeEnabled = true;
+    isAwakeForCommand = false;
+    setVoiceUI('👂 Standby — Say "AD" to activate command', "standby");
+    safeStartRecognition();
+  }
+
+  function stopWakeWordListener() {
+    wakeModeEnabled = false;
+    clearTimeout(restartTimer);
+    if (recognition) {
+      try { recognition.abort(); } catch (_) {}
+    }
+    returnToStandby('Tap button & say "AD" before any command');
   }
 
   function injectVoiceBarIntoDriveOverlay() {
@@ -4120,17 +4196,21 @@ function startVisualizerLoop() {
     bar.id = "driveVoiceBar";
     bar.style.cssText = "text-align:center;margin-top:6px;";
     bar.innerHTML = `
-      <button id="driveVoiceBtn" type="button" style="width:100%;max-width:320px;padding:15px 24px;border-radius:18px;border:1px solid rgba(56,189,248,0.6);background:linear-gradient(135deg,rgba(6,182,212,0.28),rgba(147,51,234,0.28));color:#fff;font-size:16px;font-weight:800;cursor:pointer;">
-        🎙️ Tap & Speak Command
+      <button id="driveVoiceBtn" type="button" style="width:100%;max-width:320px;padding:15px 24px;border-radius:18px;border:1px solid rgba(56,189,248,0.6);background:linear-gradient(135deg,rgba(6,182,212,0.28),rgba(147,51,234,0.28));color:#fff;font-size:15px;font-weight:800;cursor:pointer;">
+        🎙️ Enable Wake Word "AD"
       </button>
       <div id="driveVoiceStatus" style="font-size:12px;color:#7dd3fc;margin-top:8px;">
-        Say: Song Name, Marathi, DJ, Next, Radio, Pause
+        Tap once, then say "AD" → "Next / Genda Phool / Radio"
       </div>
     `;
     ov.insertBefore(bar, ov.lastElementChild);
 
-    document.getElementById("driveVoiceBtn").onclick = triggerSingleVoiceCommand;
-    document.getElementById("exitDriveModeBtn")?.addEventListener("click", forceStopMicAndRestore);
+    document.getElementById("driveVoiceBtn").onclick = () => {
+      if (wakeModeEnabled) stopWakeWordListener();
+      else startWakeWordListener();
+    };
+
+    document.getElementById("exitDriveModeBtn")?.addEventListener("click", stopWakeWordListener);
   }
 
   document.addEventListener("click", e => {
@@ -4139,7 +4219,6 @@ function startVisualizerLoop() {
     }
   });
 })();
-
   /* -------------------- 1. AUTO-DJ / MOOD-MATCHED SMART QUEUE -------------------- */
   function pickSmartNextSong() {
     if (!Array.isArray(state.songs) || state.songs.length <= 1) return -1;
