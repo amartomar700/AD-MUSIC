@@ -2741,3 +2741,87 @@ function startVisualizerLoop() {
     }
   });
 })();
+/* ==================== NEON PURPLE SPARK BURST ON EQ BUTTON PRESS ==================== */
+(function initEqPurpleSparkEffect() {
+  if (!document.getElementById("adEqSparkStyle")) {
+    const st = document.createElement("style");
+    st.id = "adEqSparkStyle";
+    st.textContent = `
+      #eqTab .eq-preset-btn,
+      #eqTab .ac-btn {
+        position: relative;
+        overflow: visible !important;
+        transition: transform 0.12s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+      }
+      #eqTab .eq-preset-btn:active,
+      #eqTab .ac-btn:active {
+        transform: scale(0.93);
+      }
+      #eqTab .eq-spark-flash {
+        animation: eqBtnNeonFlash 0.45s ease-out;
+      }
+      @keyframes eqBtnNeonFlash {
+        0% {
+          box-shadow: 0 0 0 0 rgba(192, 132, 252, 0.95), inset 0 0 14px rgba(233, 213, 255, 0.9);
+          border-color: #f3e8ff;
+        }
+        100% {
+          box-shadow: 0 0 18px 6px rgba(168, 85, 247, 0);
+        }
+      }
+      .ad-purple-spark {
+        position: fixed;
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        pointer-events: none;
+        z-index: 99999;
+        background: radial-gradient(circle, #ffffff 0%, #d8b4fe 45%, #9333ea 100%);
+        box-shadow: 0 0 8px #c084fc, 0 0 14px #9333ea;
+        animation: adSparkFly 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      }
+      @keyframes adSparkFly {
+        0% {
+          opacity: 1;
+          transform: translate(-50%, -50%) scale(1.25);
+        }
+        100% {
+          opacity: 0;
+          transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.15);
+        }
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
+  function triggerPurpleSpark(x, y, btn) {
+    if (btn) {
+      btn.classList.remove("eq-spark-flash");
+      void btn.offsetWidth;
+      btn.classList.add("eq-spark-flash");
+    }
+
+    const count = 14;
+    for (let i = 0; i < count; i++) {
+      const spark = document.createElement("span");
+      spark.className = "ad-purple-spark";
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
+      const dist = 24 + Math.random() * 28;
+      spark.style.left = `${x}px`;
+      spark.style.top = `${y}px`;
+      spark.style.setProperty("--dx", `${Math.cos(angle) * dist}px`);
+      spark.style.setProperty("--dy", `${Math.sin(angle) * dist}px`);
+      document.body.appendChild(spark);
+      setTimeout(() => spark.remove(), 580);
+    }
+  }
+
+  document.addEventListener("pointerdown", e => {
+    const btn = e.target.closest("#eqTab .eq-preset-btn, #eqTab .ac-btn");
+    if (!btn) return;
+    const rect = btn.getBoundingClientRect();
+    const x = e.clientX || rect.left + rect.width / 2;
+    const y = e.clientY || rect.top + rect.height / 2;
+    triggerPurpleSpark(x, y, btn);
+  });
+})();
