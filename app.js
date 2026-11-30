@@ -3146,26 +3146,22 @@ function startVisualizerLoop() {
   document.addEventListener("DOMContentLoaded", injectBeatBassToggle);
   if (document.readyState !== "loading") injectBeatBassToggle();
 })();
-/* ==================== AD MUSIC PRO UPGRADE PACK (5-IN-1 MODULE) ==================== */
-(function initAdMusicProSuite() {
+/* ==================== AD MUSIC PRO MODULE (CLEAN SINGLE RELEASE - EQ TAB EXTRAS) ==================== */
+(function initAdMusicEqExtras() {
   const PRO_STORAGE_KEY = "ad_music_pro_audio_v1";
 
-  /* -------------------- 0. SELF-CONTAINED NEON STYLES -------------------- */
   if (!document.getElementById("adProSuiteStyles")) {
     const st = document.createElement("style");
     st.id = "adProSuiteStyles";
     st.textContent = `
-      /* Beat-Reactive Album Ring Glow */
       .beat-ring-active {
         box-shadow: 0 0 calc(22px + var(--beat-glow, 0px)) rgba(168, 85, 247, 0.85),
                     0 0 calc(38px + var(--beat-glow, 0px)) rgba(56, 189, 248, 0.55) !important;
         transform: scale(calc(1 + var(--beat-scale, 0)));
         transition: transform 0.06s ease-out, box-shadow 0.06s ease-out !important;
       }
-
-      /* Pro Control Strip inside Settings Tab */
       .ad-pro-card {
-        margin-top: 14px;
+        margin: 16px 0 24px;
         padding: 14px;
         border-radius: 16px;
         background: rgba(18, 14, 36, 0.88);
@@ -3207,242 +3203,11 @@ function startVisualizerLoop() {
         border-color: #f3e8ff;
         box-shadow: 0 0 14px rgba(168, 85, 247, 0.65);
       }
-
-      /* Fullscreen Car / Drive Mode Overlay */
-      #adDriveModeOverlay {
-        position: fixed;
-        inset: 0;
-        z-index: 99995;
-        background: radial-gradient(circle at top, #1e1035 0%, #090712 85%);
-        display: none;
-        flex-direction: column;
-        justify-content: space-between;
-        padding: 24px 20px 30px;
-        color: #fff;
-      }
-      #adDriveModeOverlay.open {
-        display: flex;
-      }
-      .drive-top-bar {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-      }
-      .drive-badge {
-        padding: 6px 14px;
-        border-radius: 999px;
-        background: rgba(6, 182, 212, 0.18);
-        border: 1px solid rgba(56, 189, 248, 0.5);
-        color: #7dd3fc;
-        font-size: 13px;
-        font-weight: 700;
-        letter-spacing: 0.5px;
-      }
-      .drive-exit-btn {
-        padding: 10px 18px;
-        border-radius: 12px;
-        border: 1px solid rgba(244, 63, 94, 0.6);
-        background: rgba(244, 63, 94, 0.2);
-        color: #fecdd3;
-        font-size: 14px;
-        font-weight: 700;
-        cursor: pointer;
-      }
-      .drive-track-box {
-        text-align: center;
-        padding: 16px;
-      }
-      .drive-track-title {
-        font-size: 26px;
-        font-weight: 800;
-        color: #f3e8ff;
-        line-height: 1.3;
-        margin-bottom: 8px;
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-      }
-      .drive-track-sub {
-        font-size: 15px;
-        color: #38bdf8;
-        font-weight: 600;
-      }
-      .drive-controls-grid {
-        display: grid;
-        grid-template-columns: 1fr 1.25fr 1fr;
-        gap: 16px;
-        align-items: center;
-        margin: 10px 0;
-      }
-      .drive-big-btn {
-        height: 96px;
-        border-radius: 24px;
-        border: 1px solid rgba(192, 132, 252, 0.45);
-        background: rgba(147, 51, 234, 0.2);
-        color: #fff;
-        font-size: 28px;
-        font-weight: 700;
-        cursor: pointer;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 4px;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-      }
-      .drive-big-btn span {
-        font-size: 12px;
-        color: #d8b4fe;
-        letter-spacing: 0.5px;
-      }
-      .drive-big-btn.play-main {
-        height: 112px;
-        background: linear-gradient(135deg, #9333ea, #0284c7);
-        border-color: #f3e8ff;
-        box-shadow: 0 0 28px rgba(168, 85, 247, 0.65);
-        font-size: 34px;
-      }
     `;
     document.head.appendChild(st);
   }
 
-/* ==================== AD MUSIC PRO UPGRADE PACK (5-IN-1 MODULE - SETTINGS FIXED) ==================== */
-(function initAdMusicProSuite() {
-  const PRO_STORAGE_KEY = "ad_music_pro_audio_v1";
-
-  if (!document.getElementById("adProSuiteStyles")) {
-    const st = document.createElement("style");
-    st.id = "adProSuiteStyles";
-    st.textContent = `
-      .beat-ring-active {
-        box-shadow: 0 0 calc(22px + var(--beat-glow, 0px)) rgba(168, 85, 247, 0.85),
-                    0 0 calc(38px + var(--beat-glow, 0px)) rgba(56, 189, 248, 0.55) !important;
-        transform: scale(calc(1 + var(--beat-scale, 0)));
-        transition: transform 0.06s ease-out, box-shadow 0.06s ease-out !important;
-      }
-      .ad-pro-card {
-        margin: 14px 0;
-        padding: 14px;
-        border-radius: 16px;
-        background: rgba(18, 14, 36, 0.88);
-        border: 1px solid rgba(168, 85, 247, 0.35);
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-      }
-      .ad-pro-title {
-        font-size: 14px;
-        font-weight: 700;
-        color: #f3e8ff;
-        margin-bottom: 10px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-      }
-      .ad-pill-row {
-        display: flex;
-        gap: 8px;
-        flex-wrap: wrap;
-        margin-top: 8px;
-      }
-      .ad-mini-pill {
-        flex: 1;
-        min-width: 58px;
-        padding: 7px 10px;
-        border-radius: 10px;
-        border: 1px solid rgba(192, 132, 252, 0.35);
-        background: rgba(147, 51, 234, 0.14);
-        color: #e9d5ff;
-        font-size: 12px;
-        font-weight: 600;
-        cursor: pointer;
-        text-align: center;
-        transition: all 0.2s ease;
-      }
-      .ad-mini-pill.active {
-        background: linear-gradient(135deg, #9333ea, #06b6d4);
-        color: #fff;
-        border-color: #f3e8ff;
-        box-shadow: 0 0 14px rgba(168, 85, 247, 0.65);
-      }
-      #adDriveModeOverlay {
-        position: fixed;
-        inset: 0;
-        z-index: 99995;
-        background: radial-gradient(circle at top, #1e1035 0%, #090712 85%);
-        display: none;
-        flex-direction: column;
-        justify-content: space-between;
-        padding: 24px 20px 30px;
-        color: #fff;
-      }
-      #adDriveModeOverlay.open { display: flex; }
-      .drive-top-bar { display: flex; justify-content: space-between; align-items: center; }
-      .drive-badge {
-        padding: 6px 14px;
-        border-radius: 999px;
-        background: rgba(6, 182, 212, 0.18);
-        border: 1px solid rgba(56, 189, 248, 0.5);
-        color: #7dd3fc;
-        font-size: 13px;
-        font-weight: 700;
-      }
-      .drive-exit-btn {
-        padding: 10px 18px;
-        border-radius: 12px;
-        border: 1px solid rgba(244, 63, 94, 0.6);
-        background: rgba(244, 63, 94, 0.2);
-        color: #fecdd3;
-        font-size: 14px;
-        font-weight: 700;
-        cursor: pointer;
-      }
-      .drive-track-box { text-align: center; padding: 16px; }
-      .drive-track-title {
-        font-size: 26px;
-        font-weight: 800;
-        color: #f3e8ff;
-        line-height: 1.3;
-        margin-bottom: 8px;
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-      }
-      .drive-track-sub { font-size: 15px; color: #38bdf8; font-weight: 600; }
-      .drive-controls-grid {
-        display: grid;
-        grid-template-columns: 1fr 1.25fr 1fr;
-        gap: 16px;
-        align-items: center;
-        margin: 10px 0;
-      }
-      .drive-big-btn {
-        height: 96px;
-        border-radius: 24px;
-        border: 1px solid rgba(192, 132, 252, 0.45);
-        background: rgba(147, 51, 234, 0.2);
-        color: #fff;
-        font-size: 28px;
-        font-weight: 700;
-        cursor: pointer;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 4px;
-      }
-      .drive-big-btn span { font-size: 12px; color: #d8b4fe; }
-      .drive-big-btn.play-main {
-        height: 112px;
-        background: linear-gradient(135deg, #9333ea, #0284c7);
-        border-color: #f3e8ff;
-        box-shadow: 0 0 28px rgba(168, 85, 247, 0.65);
-        font-size: 34px;
-      }
-    `;
-    document.head.appendChild(st);
-  }
-
+  /* 1. Auto-Save EQ & Sound Settings */
   function saveProAudioSettings() {
     try {
       const payload = {
@@ -3471,7 +3236,7 @@ function startVisualizerLoop() {
         state.eqGains = [...saved.eqGains];
         document.querySelectorAll("#eqBandsGrid input[type='range']").forEach((inp, i) => {
           inp.value = state.eqGains[i];
-          if (typeof updateRangeFill === "function") updateRangeFill(inp);
+          inp.dispatchEvent(new Event("input"));
         });
       }
       if (typeof saved.bassDb === "number") state.bassDb = saved.bassDb;
@@ -3513,6 +3278,18 @@ function startVisualizerLoop() {
           beatTgl.dispatchEvent(new Event("change"));
         }
       }
+
+      document.querySelectorAll(".cf-pill").forEach(b => {
+        b.classList.toggle("active", Number(b.dataset.cf) === Number(state.crossfadeSec));
+      });
+      const cfLbl = document.getElementById("adCfLabel");
+      if (cfLbl) cfLbl.textContent = Number(state.crossfadeSec) === 0 ? "Off" : `${state.crossfadeSec} sec`;
+
+      const bassValEl = document.getElementById("bassDbVal");
+      const trebleValEl = document.getElementById("trebleDbVal");
+      if (bassValEl) bassValEl.textContent = `${state.bassDb > 0 ? "+" : ""}${state.bassDb} dB`;
+      if (trebleValEl) trebleValEl.textContent = `${state.trebleDb > 0 ? "+" : ""}${state.trebleDb} dB`;
+
       if (typeof applyEffectiveEqToAudio === "function") applyEffectiveEqToAudio();
     } catch (_) {}
   }
@@ -3527,8 +3304,8 @@ function startVisualizerLoop() {
     if (e.target.closest("#bassKnobUnit, #trebleKnobUnit")) setTimeout(saveProAudioSettings, 60);
   });
 
+  /* 2. Smooth Crossfade */
   state.crossfadeSec = 3;
-  let crossfadeTriggerLock = false;
 
   function setupSmoothCrossfade() {
     if (typeof audio === "undefined") return;
@@ -3536,22 +3313,23 @@ function startVisualizerLoop() {
       const cf = Number(state.crossfadeSec || 0);
       if (cf <= 0 || state.isRadioMode || !audio.duration || audio.paused) return;
       const remaining = audio.duration - audio.currentTime;
-      if (remaining <= cf && remaining > 0.25 && !crossfadeTriggerLock) {
+      if (remaining <= cf && remaining > 0.25) {
         const ratio = Math.max(0.12, remaining / cf);
         if (typeof gainNode !== "undefined" && gainNode && typeof audioCtx !== "undefined" && audioCtx) {
-          const baseVol = Number(document.getElementById("volSlider")?.value || 100) / 100;
-          gainNode.gain.setTargetAtTime(baseVol * ratio, audioCtx.currentTime, 0.08);
+          const vol = Number(document.getElementById("volSlider")?.value || 100) / 100;
+          const boost = Number(document.getElementById("boostSlider")?.value || 100) / 100;
+          gainNode.gain.setTargetAtTime(vol * boost * ratio, audioCtx.currentTime, 0.08);
         }
       }
     });
+
     audio.addEventListener("play", () => {
-      crossfadeTriggerLock = false;
       const cf = Number(state.crossfadeSec || 0);
-      if (cf <= 0 || state.isRadioMode) return;
+      if (cf <= 0 || state.isRadioMode || audio.currentTime > 1.5) return;
       if (typeof gainNode !== "undefined" && gainNode && typeof audioCtx !== "undefined" && audioCtx) {
-        const volVal = Number(document.getElementById("volSlider")?.value || 100);
-        const boostVal = Number(document.getElementById("boostSlider")?.value || 100);
-        const targetGain = volVal === 100 ? boostVal / 100 : volVal / 100;
+        const vol = Number(document.getElementById("volSlider")?.value || 100) / 100;
+        const boost = Number(document.getElementById("boostSlider")?.value || 100) / 100;
+        const targetGain = vol * boost;
         gainNode.gain.cancelScheduledValues(audioCtx.currentTime);
         gainNode.gain.setValueAtTime(0.05, audioCtx.currentTime);
         gainNode.gain.linearRampToValueAtTime(targetGain, audioCtx.currentTime + Math.min(2.2, cf * 0.7));
@@ -3559,6 +3337,7 @@ function startVisualizerLoop() {
     });
   }
 
+  /* 3. Sleep Timer */
   let sleepInterval = null;
   let sleepEndTime = 0;
 
@@ -3578,6 +3357,7 @@ function startVisualizerLoop() {
         sleepEndTime = 0;
         if (typeof audio !== "undefined" && !audio.paused) audio.pause();
         if (typeof radioAudio !== "undefined" && !radioAudio.paused) radioAudio.pause();
+        if (typeof setPlayingState === "function") setPlayingState(false);
         if (statusEl) statusEl.textContent = "Stopped";
         document.querySelectorAll(".sleep-pill").forEach(p => p.classList.remove("active"));
         return;
@@ -3592,53 +3372,13 @@ function startVisualizerLoop() {
     }, 1000);
   }
 
-  function buildDriveModeOverlay() {
-    if (document.getElementById("adDriveModeOverlay")) return;
-    const ov = document.createElement("div");
-    ov.id = "adDriveModeOverlay";
-    ov.innerHTML = `
-      <div class="drive-top-bar">
-        <div class="drive-badge">🚗 CAR / DRIVE MODE</div>
-        <button class="drive-exit-btn" id="exitDriveModeBtn">✕ Exit Drive</button>
-      </div>
-      <div class="drive-track-box">
-        <div class="drive-track-title" id="driveTrackTitle">AD Music Player</div>
-        <div class="drive-track-sub" id="driveTrackSub">Ready to Drive</div>
-      </div>
-      <div class="drive-controls-grid">
-        <button class="drive-big-btn" id="drivePrevBtn">⏮<span>PREV</span></button>
-        <button class="drive-big-btn play-main" id="drivePlayBtn">⏯<span>PLAY / PAUSE</span></button>
-        <button class="drive-big-btn" id="driveNextBtn">⏭<span>NEXT</span></button>
-      </div>
-      <div style="text-align:center;font-size:12px;color:#94a3b8;">Large touch targets for safe driving</div>
-    `;
-    document.body.appendChild(ov);
+  /* 4. Inject Sleep Timer & Smooth Crossfade Inside EQ Tab Only */
+  function injectSleepAndCrossfadeInEq() {
+    const oldCard = document.getElementById("adProToolsCard");
+    if (oldCard) oldCard.remove();
 
-    document.getElementById("exitDriveModeBtn").onclick = () => ov.classList.remove("open");
-    document.getElementById("drivePrevBtn").onclick = () => { document.getElementById("prevBtn")?.click(); setTimeout(syncDriveModeInfo, 120); };
-    document.getElementById("driveNextBtn").onclick = () => { document.getElementById("nextBtn")?.click(); setTimeout(syncDriveModeInfo, 120); };
-    document.getElementById("drivePlayBtn").onclick = () => { document.getElementById("playBtn")?.click(); setTimeout(syncDriveModeInfo, 120); };
-  }
-
-  function syncDriveModeInfo() {
-    const titleEl = document.getElementById("driveTrackTitle");
-    const subEl = document.getElementById("driveTrackSub");
-    if (!titleEl || !subEl) return;
-    if (state.isRadioMode) {
-      const list = typeof getVisibleRadios === "function" ? getVisibleRadios() : [];
-      const rad = list[state.radioIndex];
-      titleEl.textContent = rad ? rad.name : "Live FM Radio";
-      subEl.textContent = "📻 Live FM Stream";
-    } else {
-      const song = state.songs?.[state.currentIndex];
-      titleEl.textContent = song ? song.title : "No Track Selected";
-      subEl.textContent = song ? `${song.album || "AD Music"} • ${song.language || ""}` : "Music Mode";
-    }
-  }
-
-  function injectProControlsIntoSettings() {
-    const settingsTab = document.getElementById("settingsTab");
-    if (!settingsTab || document.getElementById("adProToolsCard")) return;
+    const eqTab = document.getElementById("eqTab");
+    if (!eqTab) return;
 
     const card = document.createElement("div");
     card.id = "adProToolsCard";
@@ -3664,26 +3404,9 @@ function startVisualizerLoop() {
         <button class="ad-mini-pill cf-pill active" data-cf="3">3s</button>
         <button class="ad-mini-pill cf-pill" data-cf="5">5s</button>
       </div>
-
-      <button id="launchDriveModeBtn" style="width:100%;margin-top:16px;padding:12px;border-radius:12px;border:1px solid rgba(56,189,248,0.55);background:linear-gradient(135deg,rgba(147,51,234,0.35),rgba(6,182,212,0.35));color:#fff;font-size:14px;font-weight:700;cursor:pointer;">
-        🚗 Open Car / Drive Mode
-      </button>
     `;
 
-    // Admin block se PEHLE insert karein taaki normal Settings me dikhe
-    const adminAnchor =
-      document.getElementById("adminLoginBox") ||
-      document.getElementById("adminPanel") ||
-      document.getElementById("adminPassInput")?.closest("div") ||
-      Array.from(settingsTab.children).find(el => /admin/i.test(el.textContent || ""));
-
-    if (adminAnchor && adminAnchor.parentElement === settingsTab) {
-      settingsTab.insertBefore(card, adminAnchor);
-    } else if (adminAnchor && adminAnchor.closest("#settingsTab > *")) {
-      settingsTab.insertBefore(card, adminAnchor.closest("#settingsTab > *"));
-    } else {
-      settingsTab.prepend(card);
-    }
+    eqTab.appendChild(card);
 
     card.querySelectorAll(".sleep-pill").forEach(btn => {
       btn.onclick = () => {
@@ -3702,14 +3425,9 @@ function startVisualizerLoop() {
         saveProAudioSettings();
       };
     });
-
-    document.getElementById("launchDriveModeBtn").onclick = () => {
-      buildDriveModeOverlay();
-      syncDriveModeInfo();
-      document.getElementById("adDriveModeOverlay").classList.add("open");
-    };
   }
 
+  /* 5. Lock Screen Controls (Fixed playPauseBtn ID) & Beat Ring Glow */
   function updateLockScreenMetadata() {
     if (!("mediaSession" in navigator)) return;
     try {
@@ -3720,7 +3438,7 @@ function startVisualizerLoop() {
           title: rad ? rad.name : "Live FM Radio",
           artist: "AD Music • Live Radio",
           album: rad?.lang || "FM Stream",
-          artwork: [{ src: rad?.logo || "icon-512.png", sizes: "512x512", type: "image/png" }]
+          artwork: [{ src: rad?.logoUrl || "logo.png", sizes: "512x512", type: "image/png" }]
         });
       } else {
         const song = state.songs?.[state.currentIndex];
@@ -3729,7 +3447,7 @@ function startVisualizerLoop() {
           title: song.title || "AD Music Track",
           artist: song.artist || song.language || "AD Music",
           album: song.album || "AD Music Library",
-          artwork: [{ src: song.cover || "icon-512.png", sizes: "512x512", type: "image/png" }]
+          artwork: [{ src: song.coverUrl || "logo.png", sizes: "512x512", type: "image/png" }]
         });
       }
     } catch (_) {}
@@ -3738,21 +3456,21 @@ function startVisualizerLoop() {
   function initLockScreenHandlers() {
     if (!("mediaSession" in navigator)) return;
     try {
-      navigator.mediaSession.setActionHandler("play", () => document.getElementById("playBtn")?.click());
-      navigator.mediaSession.setActionHandler("pause", () => document.getElementById("playBtn")?.click());
+      navigator.mediaSession.setActionHandler("play", () => document.getElementById("playPauseBtn")?.click());
+      navigator.mediaSession.setActionHandler("pause", () => document.getElementById("playPauseBtn")?.click());
       navigator.mediaSession.setActionHandler("previoustrack", () => document.getElementById("prevBtn")?.click());
       navigator.mediaSession.setActionHandler("nexttrack", () => document.getElementById("nextBtn")?.click());
     } catch (_) {}
 
-    if (typeof audio !== "undefined") audio.addEventListener("play", () => { updateLockScreenMetadata(); syncDriveModeInfo(); });
-    if (typeof radioAudio !== "undefined") radioAudio.addEventListener("play", () => { updateLockScreenMetadata(); syncDriveModeInfo(); });
+    if (typeof audio !== "undefined") audio.addEventListener("play", updateLockScreenMetadata);
+    if (typeof radioAudio !== "undefined") radioAudio.addEventListener("play", updateLockScreenMetadata);
   }
 
   function startBeatRingVisualizer() {
     let ringData = null;
     function animateRing() {
       requestAnimationFrame(animateRing);
-      const disc = document.querySelector(".album-art-wrap, .disc-wrap, #albumCover")?.parentElement || document.getElementById("albumCover");
+      const disc = document.getElementById("playerCoverImg")?.parentElement;
       if (!disc) return;
       if (typeof analyserNode === "undefined" || !analyserNode || (typeof audio !== "undefined" && audio.paused && !state.isRadioMode)) {
         disc.classList.remove("beat-ring-active");
@@ -3778,299 +3496,14 @@ function startVisualizerLoop() {
     animateRing();
   }
 
-  function bootProSuite() {
-    injectProControlsIntoSettings();
+  function bootEqExtras() {
+    injectSleepAndCrossfadeInEq();
     setupSmoothCrossfade();
     initLockScreenHandlers();
     startBeatRingVisualizer();
     setTimeout(restoreProAudioSettings, 250);
   }
 
-  document.addEventListener("DOMContentLoaded", bootProSuite);
-  if (document.readyState !== "loading") bootProSuite();
-})();
-
-  /* -------------------- 2. SMOOTH CROSSFADE / FADE-IN TRANSITION -------------------- */
-  state.crossfadeSec = 3; // Default 3 seconds smooth fade
-  let crossfadeTriggerLock = false;
-
-  function setupSmoothCrossfade() {
-    if (typeof audio === "undefined") return;
-    audio.addEventListener("timeupdate", () => {
-      const cf = Number(state.crossfadeSec || 0);
-      if (cf <= 0 || state.isRadioMode || !audio.duration || audio.paused) return;
-
-      const remaining = audio.duration - audio.currentTime;
-      if (remaining <= cf && remaining > 0.25 && !crossfadeTriggerLock) {
-        const ratio = Math.max(0.12, remaining / cf);
-        if (typeof gainNode !== "undefined" && gainNode && typeof audioCtx !== "undefined" && audioCtx) {
-          const baseVol = Number(document.getElementById("volSlider")?.value || 100) / 100;
-          gainNode.gain.setTargetAtTime(baseVol * ratio, audioCtx.currentTime, 0.08);
-        }
-      }
-    });
-
-    audio.addEventListener("play", () => {
-      crossfadeTriggerLock = false;
-      const cf = Number(state.crossfadeSec || 0);
-      if (cf <= 0 || state.isRadioMode) return;
-      if (typeof gainNode !== "undefined" && gainNode && typeof audioCtx !== "undefined" && audioCtx) {
-        const volVal = Number(document.getElementById("volSlider")?.value || 100);
-        const boostVal = Number(document.getElementById("boostSlider")?.value || 100);
-        const targetGain = volVal === 100 ? boostVal / 100 : volVal / 100;
-        gainNode.gain.cancelScheduledValues(audioCtx.currentTime);
-        gainNode.gain.setValueAtTime(0.05, audioCtx.currentTime);
-        gainNode.gain.linearRampToValueAtTime(targetGain, audioCtx.currentTime + Math.min(2.2, cf * 0.7));
-      }
-    });
-  }
-
-  /* -------------------- 3. SLEEP TIMER & CAR / DRIVE MODE -------------------- */
-  let sleepInterval = null;
-  let sleepEndTime = 0;
-
-  function startSleepTimer(minutes) {
-    clearInterval(sleepInterval);
-    const statusEl = document.getElementById("adSleepStatus");
-    if (!minutes || minutes <= 0) {
-      sleepEndTime = 0;
-      if (statusEl) statusEl.textContent = "Off";
-      return;
-    }
-
-    sleepEndTime = Date.now() + minutes * 60 * 1000;
-    sleepInterval = setInterval(() => {
-      const leftMs = sleepEndTime - Date.now();
-      if (leftMs <= 0) {
-        clearInterval(sleepInterval);
-        sleepEndTime = 0;
-        if (typeof audio !== "undefined" && !audio.paused) audio.pause();
-        if (typeof radioAudio !== "undefined" && !radioAudio.paused) radioAudio.pause();
-        if (statusEl) statusEl.textContent = "Stopped";
-        document.querySelectorAll(".sleep-pill").forEach(p => p.classList.remove("active"));
-        return;
-      }
-
-      // Last 15 seconds gentle fade-out
-      if (leftMs < 15000 && typeof gainNode !== "undefined" && gainNode && typeof audioCtx !== "undefined" && audioCtx) {
-        const fadeRatio = Math.max(0.05, leftMs / 15000);
-        gainNode.gain.setTargetAtTime(fadeRatio, audioCtx.currentTime, 0.1);
-      }
-
-      const mins = Math.floor(leftMs / 60000);
-      const secs = Math.floor((leftMs % 60000) / 1000);
-      if (statusEl) statusEl.textContent = `${mins}:${secs < 10 ? "0" : ""}${secs} left`;
-    }, 1000);
-  }
-
-  function buildDriveModeOverlay() {
-    if (document.getElementById("adDriveModeOverlay")) return;
-    const ov = document.createElement("div");
-    ov.id = "adDriveModeOverlay";
-    ov.innerHTML = `
-      <div class="drive-top-bar">
-        <div class="drive-badge">🚗 CAR / DRIVE MODE</div>
-        <button class="drive-exit-btn" id="exitDriveModeBtn">✕ Exit Drive</button>
-      </div>
-      <div class="drive-track-box">
-        <div class="drive-track-title" id="driveTrackTitle">AD Music Player</div>
-        <div class="drive-track-sub" id="driveTrackSub">Ready to Drive</div>
-      </div>
-      <div class="drive-controls-grid">
-        <button class="drive-big-btn" id="drivePrevBtn">⏮<span>PREV</span></button>
-        <button class="drive-big-btn play-main" id="drivePlayBtn">⏯<span>PLAY / PAUSE</span></button>
-        <button class="drive-big-btn" id="driveNextBtn">⏭<span>NEXT</span></button>
-      </div>
-      <div style="text-align:center;font-size:12px;color:#94a3b8;">Large touch targets for safe driving</div>
-    `;
-    document.body.appendChild(ov);
-
-    document.getElementById("exitDriveModeBtn").onclick = () => ov.classList.remove("open");
-    document.getElementById("drivePrevBtn").onclick = () => {
-      document.getElementById("prevBtn")?.click();
-      setTimeout(syncDriveModeInfo, 120);
-    };
-    document.getElementById("driveNextBtn").onclick = () => {
-      document.getElementById("nextBtn")?.click();
-      setTimeout(syncDriveModeInfo, 120);
-    };
-    document.getElementById("drivePlayBtn").onclick = () => {
-      document.getElementById("playBtn")?.click();
-      setTimeout(syncDriveModeInfo, 120);
-    };
-  }
-
-  function syncDriveModeInfo() {
-    const titleEl = document.getElementById("driveTrackTitle");
-    const subEl = document.getElementById("driveTrackSub");
-    if (!titleEl || !subEl) return;
-
-    if (state.isRadioMode) {
-      const list = typeof getVisibleRadios === "function" ? getVisibleRadios() : [];
-      const rad = list[state.radioIndex];
-      titleEl.textContent = rad ? rad.name : "Live FM Radio";
-      subEl.textContent = "📻 Live FM Stream";
-    } else {
-      const song = state.songs?.[state.currentIndex];
-      titleEl.textContent = song ? song.title : "No Track Selected";
-      subEl.textContent = song ? `${song.album || "AD Music"} • ${song.language || ""}` : "Music Mode";
-    }
-  }
-
-  function injectProControlsIntoSettings() {
-    const settingsTab = document.getElementById("settingsTab");
-    if (!settingsTab || document.getElementById("adProToolsCard")) return;
-
-    const card = document.createElement("div");
-    card.id = "adProToolsCard";
-    card.className = "ad-pro-card";
-    card.innerHTML = `
-      <div class="ad-pro-title">
-        <span>🌙 Sleep Timer</span>
-        <span id="adSleepStatus" style="font-size:12px;color:#38bdf8;">Off</span>
-      </div>
-      <div class="ad-pill-row">
-        <button class="ad-mini-pill sleep-pill active" data-min="0">Off</button>
-        <button class="ad-mini-pill sleep-pill" data-min="15">15m</button>
-        <button class="ad-mini-pill sleep-pill" data-min="30">30m</button>
-        <button class="ad-mini-pill sleep-pill" data-min="60">60m</button>
-      </div>
-
-      <div class="ad-pro-title" style="margin-top:16px;">
-        <span>🎚️ Smooth Crossfade</span>
-        <span id="adCfLabel" style="font-size:12px;color:#c084fc;">3 sec</span>
-      </div>
-      <div class="ad-pill-row">
-        <button class="ad-mini-pill cf-pill" data-cf="0">Off</button>
-        <button class="ad-mini-pill cf-pill active" data-cf="3">3s</button>
-        <button class="ad-mini-pill cf-pill" data-cf="5">5s</button>
-      </div>
-
-      <button id="launchDriveModeBtn" style="width:100%;margin-top:16px;padding:12px;border-radius:12px;border:1px solid rgba(56,189,248,0.55);background:linear-gradient(135deg,rgba(147,51,234,0.35),rgba(6,182,212,0.35));color:#fff;font-size:14px;font-weight:700;cursor:pointer;">
-        🚗 Open Car / Drive Mode
-      </button>
-    `;
-    settingsTab.appendChild(card);
-
-    card.querySelectorAll(".sleep-pill").forEach(btn => {
-      btn.onclick = () => {
-        card.querySelectorAll(".sleep-pill").forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        startSleepTimer(Number(btn.dataset.min));
-      };
-    });
-
-    card.querySelectorAll(".cf-pill").forEach(btn => {
-      btn.onclick = () => {
-        card.querySelectorAll(".cf-pill").forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        state.crossfadeSec = Number(btn.dataset.cf);
-        document.getElementById("adCfLabel").textContent = state.crossfadeSec === 0 ? "Off" : `${state.crossfadeSec} sec`;
-        saveProAudioSettings();
-      };
-    });
-
-    document.getElementById("launchDriveModeBtn").onclick = () => {
-      buildDriveModeOverlay();
-      syncDriveModeInfo();
-      document.getElementById("adDriveModeOverlay").classList.add("open");
-    };
-  }
-
-  /* -------------------- 4. LOCK SCREEN MEDIA SESSION CONTROLS -------------------- */
-  function updateLockScreenMetadata() {
-    if (!("mediaSession" in navigator)) return;
-    try {
-      if (state.isRadioMode) {
-        const list = typeof getVisibleRadios === "function" ? getVisibleRadios() : [];
-        const rad = list[state.radioIndex];
-        navigator.mediaSession.metadata = new MediaMetadata({
-          title: rad ? rad.name : "Live FM Radio",
-          artist: "AD Music • Live Radio",
-          album: rad?.lang || "FM Stream",
-          artwork: [{ src: rad?.logo || "icon-512.png", sizes: "512x512", type: "image/png" }]
-        });
-      } else {
-        const song = state.songs?.[state.currentIndex];
-        if (!song) return;
-        navigator.mediaSession.metadata = new MediaMetadata({
-          title: song.title || "AD Music Track",
-          artist: song.artist || song.language || "AD Music",
-          album: song.album || "AD Music Library",
-          artwork: [{ src: song.cover || "icon-512.png", sizes: "512x512", type: "image/png" }]
-        });
-      }
-    } catch (_) {}
-  }
-
-  function initLockScreenHandlers() {
-    if (!("mediaSession" in navigator)) return;
-    try {
-      navigator.mediaSession.setActionHandler("play", () => document.getElementById("playBtn")?.click());
-      navigator.mediaSession.setActionHandler("pause", () => document.getElementById("playBtn")?.click());
-      navigator.mediaSession.setActionHandler("previoustrack", () => document.getElementById("prevBtn")?.click());
-      navigator.mediaSession.setActionHandler("nexttrack", () => document.getElementById("nextBtn")?.click());
-    } catch (_) {}
-
-    if (typeof audio !== "undefined") {
-      audio.addEventListener("play", () => {
-        updateLockScreenMetadata();
-        syncDriveModeInfo();
-      });
-    }
-    if (typeof radioAudio !== "undefined") {
-      radioAudio.addEventListener("play", () => {
-        updateLockScreenMetadata();
-        syncDriveModeInfo();
-      });
-    }
-  }
-
-  /* -------------------- 5. BEAT-REACTIVE NEON RING GLOW -------------------- */
-  function startBeatRingVisualizer() {
-    let ringData = null;
-
-    function animateRing() {
-      requestAnimationFrame(animateRing);
-      const disc = document.querySelector(".album-art-wrap, .disc-wrap, #albumCover")?.parentElement || document.getElementById("albumCover");
-      if (!disc) return;
-
-      if (typeof analyserNode === "undefined" || !analyserNode || (typeof audio !== "undefined" && audio.paused && !state.isRadioMode)) {
-        disc.classList.remove("beat-ring-active");
-        return;
-      }
-
-      if (!ringData || ringData.length !== analyserNode.frequencyBinCount) {
-        ringData = new Uint8Array(analyserNode.frequencyBinCount);
-      }
-      analyserNode.getByteFrequencyData(ringData);
-
-      let lowSum = 0;
-      for (let i = 1; i < 7; i++) lowSum += ringData[i] || 0;
-      const avg = lowSum / 6; // 0 - 255
-
-      if (avg > 125) {
-        const intensity = (avg - 125) / 130; // 0 to 1
-        disc.classList.add("beat-ring-active");
-        disc.style.setProperty("--beat-glow", `${(intensity * 26).toFixed(1)}px`);
-        disc.style.setProperty("--beat-scale", `${(intensity * 0.045).toFixed(3)}`);
-      } else {
-        disc.style.setProperty("--beat-glow", "0px");
-        disc.style.setProperty("--beat-scale", "0");
-      }
-    }
-    animateRing();
-  }
-
-  /* -------------------- BOOT ALL 5 PRO FEATURES -------------------- */
-  function bootProSuite() {
-    injectProControlsIntoSettings();
-    setupSmoothCrossfade();
-    initLockScreenHandlers();
-    startBeatRingVisualizer();
-    setTimeout(restoreProAudioSettings, 250);
-  }
-
-  document.addEventListener("DOMContentLoaded", bootProSuite);
-  if (document.readyState !== "loading") bootProSuite();
+  document.addEventListener("DOMContentLoaded", bootEqExtras);
+  if (document.readyState !== "loading") bootEqExtras();
 })();
