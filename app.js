@@ -3146,7 +3146,7 @@ function startVisualizerLoop() {
   document.addEventListener("DOMContentLoaded", injectBeatBassToggle);
   if (document.readyState !== "loading") injectBeatBassToggle();
 })();
-/* ==================== AD MUSIC PRO MODULE (CLEAN SINGLE RELEASE - EQ TAB EXTRAS) ==================== */
+/* ==================== AD MUSIC PRO MODULE (EQ TAB EXTRAS + CAR/DRIVE MODE WITH RADIO SWITCH) ==================== */
 (function initAdMusicEqExtras() {
   const PRO_STORAGE_KEY = "ad_music_pro_audio_v1";
 
@@ -3202,6 +3202,127 @@ function startVisualizerLoop() {
         color: #fff;
         border-color: #f3e8ff;
         box-shadow: 0 0 14px rgba(168, 85, 247, 0.65);
+      }
+
+      /* Fullscreen Car / Drive Mode Overlay */
+      #adDriveModeOverlay {
+        position: fixed;
+        inset: 0;
+        z-index: 99995;
+        background: radial-gradient(circle at top, #1e1035 0%, #090712 85%);
+        display: none;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 22px 18px 28px;
+        color: #fff;
+      }
+      #adDriveModeOverlay.open {
+        display: flex;
+      }
+      .drive-top-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+      }
+      .drive-badge {
+        padding: 7px 13px;
+        border-radius: 999px;
+        background: rgba(6, 182, 212, 0.18);
+        border: 1px solid rgba(56, 189, 248, 0.5);
+        color: #7dd3fc;
+        font-size: 12.5px;
+        font-weight: 700;
+      }
+      .drive-exit-btn {
+        padding: 9px 16px;
+        border-radius: 12px;
+        border: 1px solid rgba(244, 63, 94, 0.6);
+        background: rgba(244, 63, 94, 0.22);
+        color: #fecdd3;
+        font-size: 13.5px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .drive-mode-switch {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin-top: 14px;
+      }
+      .drive-source-btn {
+        height: 54px;
+        border-radius: 16px;
+        border: 1px solid rgba(192, 132, 252, 0.35);
+        background: rgba(255, 255, 255, 0.06);
+        color: #cbd5e1;
+        font-size: 16px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.2s ease;
+      }
+      .drive-source-btn.active {
+        background: linear-gradient(135deg, #9333ea, #06b6d4);
+        color: #fff;
+        border-color: #f3e8ff;
+        box-shadow: 0 0 18px rgba(168, 85, 247, 0.65);
+      }
+      .drive-track-box {
+        text-align: center;
+        padding: 12px 10px;
+      }
+      .drive-track-title {
+        font-size: 26px;
+        font-weight: 800;
+        color: #f3e8ff;
+        line-height: 1.3;
+        margin-bottom: 8px;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      .drive-track-sub {
+        font-size: 15px;
+        color: #38bdf8;
+        font-weight: 600;
+      }
+      .drive-controls-grid {
+        display: grid;
+        grid-template-columns: 1fr 1.25fr 1fr;
+        gap: 14px;
+        align-items: center;
+        margin: 8px 0;
+      }
+      .drive-big-btn {
+        height: 96px;
+        border-radius: 24px;
+        border: 1px solid rgba(192, 132, 252, 0.45);
+        background: rgba(147, 51, 234, 0.2);
+        color: #fff;
+        font-size: 28px;
+        font-weight: 700;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+      }
+      .drive-big-btn:active {
+        transform: scale(0.95);
+      }
+      .drive-big-btn span {
+        font-size: 12px;
+        color: #d8b4fe;
+      }
+      .drive-big-btn.play-main {
+        height: 112px;
+        background: linear-gradient(135deg, #9333ea, #0284c7);
+        border-color: #f3e8ff;
+        box-shadow: 0 0 28px rgba(168, 85, 247, 0.65);
+        font-size: 34px;
       }
     `;
     document.head.appendChild(st);
@@ -3372,8 +3493,104 @@ function startVisualizerLoop() {
     }, 1000);
   }
 
-  /* 4. Inject Sleep Timer & Smooth Crossfade Inside EQ Tab Only */
-  function injectSleepAndCrossfadeInEq() {
+  /* 4. Car / Drive Mode Overlay (With Music & Radio Toggle Buttons) */
+  function buildDriveModeOverlay() {
+    if (document.getElementById("adDriveModeOverlay")) return;
+    const ov = document.createElement("div");
+    ov.id = "adDriveModeOverlay";
+    ov.innerHTML = `
+      <div>
+        <div class="drive-top-bar">
+          <div class="drive-badge">🚗 CAR / DRIVE MODE</div>
+          <button class="drive-exit-btn" id="exitDriveModeBtn">✕ Exit</button>
+        </div>
+        <div class="drive-mode-switch">
+          <button class="drive-source-btn" id="driveMusicModeBtn">🎵 Music</button>
+          <button class="drive-source-btn" id="driveRadioModeBtn">📻 Live Radio</button>
+        </div>
+      </div>
+
+      <div class="drive-track-box">
+        <div class="drive-track-title" id="driveTrackTitle">AD Music Player</div>
+        <div class="drive-track-sub" id="driveTrackSub">Ready to Drive</div>
+      </div>
+
+      <div class="drive-controls-grid">
+        <button class="drive-big-btn" id="drivePrevBtn">⏮<span>PREV</span></button>
+        <button class="drive-big-btn play-main" id="drivePlayBtn">⏯<span>PLAY / PAUSE</span></button>
+        <button class="drive-big-btn" id="driveNextBtn">⏭<span>NEXT</span></button>
+      </div>
+
+      <div style="text-align:center;font-size:12px;color:#94a3b8;">Large touch controls • Switch Music or Radio anytime</div>
+    `;
+    document.body.appendChild(ov);
+
+    document.getElementById("exitDriveModeBtn").onclick = () => ov.classList.remove("open");
+
+    document.getElementById("driveMusicModeBtn").onclick = () => {
+      if (state.isRadioMode) {
+        const reactor = document.getElementById("modeReactorToggle");
+        if (reactor) {
+          reactor.checked = false;
+          reactor.dispatchEvent(new Event("change"));
+        } else if (state.songs?.length) {
+          playSongAtIndex(state.lastSongIndex >= 0 ? state.lastSongIndex : 0);
+        }
+      }
+      setTimeout(syncDriveModeInfo, 150);
+    };
+
+    document.getElementById("driveRadioModeBtn").onclick = () => {
+      if (!state.isRadioMode) {
+        const reactor = document.getElementById("modeReactorToggle");
+        if (reactor) {
+          reactor.checked = true;
+          reactor.dispatchEvent(new Event("change"));
+        } else {
+          playRadioAtIndex(state.radioIndex >= 0 ? state.radioIndex : 0);
+        }
+      }
+      setTimeout(syncDriveModeInfo, 150);
+    };
+
+    document.getElementById("drivePrevBtn").onclick = () => {
+      document.getElementById("prevBtn")?.click();
+      setTimeout(syncDriveModeInfo, 150);
+    };
+    document.getElementById("driveNextBtn").onclick = () => {
+      document.getElementById("nextBtn")?.click();
+      setTimeout(syncDriveModeInfo, 150);
+    };
+    document.getElementById("drivePlayBtn").onclick = () => {
+      document.getElementById("playPauseBtn")?.click();
+      setTimeout(syncDriveModeInfo, 150);
+    };
+  }
+
+  function syncDriveModeInfo() {
+    const titleEl = document.getElementById("driveTrackTitle");
+    const subEl = document.getElementById("driveTrackSub");
+    const mBtn = document.getElementById("driveMusicModeBtn");
+    const rBtn = document.getElementById("driveRadioModeBtn");
+
+    if (mBtn) mBtn.classList.toggle("active", !state.isRadioMode);
+    if (rBtn) rBtn.classList.toggle("active", Boolean(state.isRadioMode));
+
+    if (!titleEl || !subEl) return;
+    if (state.isRadioMode) {
+      const list = typeof getVisibleRadios === "function" ? getVisibleRadios() : [];
+      const rad = list[state.radioIndex];
+      titleEl.textContent = rad ? rad.name : "Live FM Radio";
+      subEl.textContent = `📻 ${rad?.genre || "Live FM Stream"}`;
+    } else {
+      const song = state.songs?.[state.currentIndex];
+      titleEl.textContent = song ? song.title : "No Track Selected";
+      subEl.textContent = song ? `🎵 ${cleanAlbumName(song.album)} • ${song.language || ""}` : "Music Mode";
+    }
+  }
+
+  /* 5. Inject Sleep Timer, Smooth Crossfade & Car Mode Inside EQ Tab */
+  function injectProCardInEq() {
     const oldCard = document.getElementById("adProToolsCard");
     if (oldCard) oldCard.remove();
 
@@ -3404,6 +3621,10 @@ function startVisualizerLoop() {
         <button class="ad-mini-pill cf-pill active" data-cf="3">3s</button>
         <button class="ad-mini-pill cf-pill" data-cf="5">5s</button>
       </div>
+
+      <button id="launchDriveModeBtn" style="width:100%;margin-top:16px;padding:12px;border-radius:12px;border:1px solid rgba(56,189,248,0.55);background:linear-gradient(135deg,rgba(147,51,234,0.35),rgba(6,182,212,0.35));color:#fff;font-size:14px;font-weight:700;cursor:pointer;">
+        🚗 Open Car / Drive Mode
+      </button>
     `;
 
     eqTab.appendChild(card);
@@ -3425,9 +3646,15 @@ function startVisualizerLoop() {
         saveProAudioSettings();
       };
     });
+
+    document.getElementById("launchDriveModeBtn").onclick = () => {
+      buildDriveModeOverlay();
+      syncDriveModeInfo();
+      document.getElementById("adDriveModeOverlay").classList.add("open");
+    };
   }
 
-  /* 5. Lock Screen Controls (Fixed playPauseBtn ID) & Beat Ring Glow */
+  /* 6. Lock Screen Controls & Beat Ring Glow */
   function updateLockScreenMetadata() {
     if (!("mediaSession" in navigator)) return;
     try {
@@ -3462,8 +3689,8 @@ function startVisualizerLoop() {
       navigator.mediaSession.setActionHandler("nexttrack", () => document.getElementById("nextBtn")?.click());
     } catch (_) {}
 
-    if (typeof audio !== "undefined") audio.addEventListener("play", updateLockScreenMetadata);
-    if (typeof radioAudio !== "undefined") radioAudio.addEventListener("play", updateLockScreenMetadata);
+    if (typeof audio !== "undefined") audio.addEventListener("play", () => { updateLockScreenMetadata(); syncDriveModeInfo(); });
+    if (typeof radioAudio !== "undefined") radioAudio.addEventListener("play", () => { updateLockScreenMetadata(); syncDriveModeInfo(); });
   }
 
   function startBeatRingVisualizer() {
@@ -3497,7 +3724,7 @@ function startVisualizerLoop() {
   }
 
   function bootEqExtras() {
-    injectSleepAndCrossfadeInEq();
+    injectProCardInEq();
     setupSmoothCrossfade();
     initLockScreenHandlers();
     startBeatRingVisualizer();
