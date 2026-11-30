@@ -1,5 +1,5 @@
 /**
- * AD Music PWA — Complete Engine v7.1.3 (Clean Single-File Release)
+ * AD Music PWA — Complete Engine v7.1.4 (Clean Single-File Release)
  * Updates included:
  * 1. Always shows all 36 Radio Stations in Radio Tab (independent of Music language filter) + Liked Radio stations pinned to top.
  * 2. Radio Mode Clean Controls: Hides Boost (100-200%), Repeat, Shuffle, Download & -10s/+10s in Radio mode; keeps only single 0-100% Volume & Favorite (♥).
@@ -4219,7 +4219,11 @@ function startVisualizerLoop() {
     }
   });
 })();
-  /* -------------------- 1. AUTO-DJ / MOOD-MATCHED SMART QUEUE -------------------- */
+ /* ==================== AUTO-DJ SMART QUEUE & RINGTONE CUTTER ==================== */
+(function initAutoDjAndRingtone() {
+  state.autoDjEnabled = localStorage.getItem("ad_music_autodj") === "1";
+  const recentAutoDjHistory = [];
+/* -------------------- 1. AUTO-DJ / MOOD-MATCHED SMART QUEUE -------------------- */
   function pickSmartNextSong() {
     if (!Array.isArray(state.songs) || state.songs.length <= 1) return -1;
     const current = state.songs[state.currentIndex];
