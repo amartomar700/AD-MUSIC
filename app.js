@@ -3734,11 +3734,12 @@ function startVisualizerLoop() {
   document.addEventListener("DOMContentLoaded", bootEqExtras);
   if (document.readyState !== "loading") bootEqExtras();
 })();
-/* ==================== CAR / DRIVE MODE HANDS-FREE VOICE CONTROL ==================== */
+/* ==================== CAR / DRIVE MODE HANDS-FREE VOICE CONTROL (MOBILE + DESKTOP FIXED) ==================== */
 (function initDriveVoiceControl() {
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   let recognition = null;
   let voiceActive = false;
+  let restartTimer = null;
 
   function setVoiceStatus(msg, isListening = false) {
     const statusEl = document.getElementById("driveVoiceStatus");
@@ -3757,19 +3758,16 @@ function startVisualizerLoop() {
     const cmd = rawText.toLowerCase().trim();
     setVoiceStatus(`Heard: "${rawText}"`, true);
 
-    // 1. Switch to Radio
     if (cmd.includes("radio") || cmd.includes("fm")) {
       document.getElementById("driveRadioModeBtn")?.click();
       return;
     }
 
-    // 2. Switch to Music
     if (cmd === "music" || cmd === "song" || cmd === "gaana" || cmd.includes("music mode")) {
       document.getElementById("driveMusicModeBtn")?.click();
       return;
     }
 
-    // 3. Play specific song by name ("play kesariya" / "bajao ...")
     if (cmd.startsWith("play ") || cmd.startsWith("bajao ")) {
       const query = cmd.replace(/^(play|bajao)\s+/, "").trim();
       if (query && Array.isArray(state.songs)) {
@@ -3788,7 +3786,6 @@ function startVisualizerLoop() {
       }
     }
 
-    // 4. Next / Previous
     if (cmd.includes("next") || cmd.includes("agla") || cmd.includes("change")) {
       document.getElementById("driveNextBtn")?.click();
       return;
@@ -3798,7 +3795,6 @@ function startVisualizerLoop() {
       return;
     }
 
-    // 5. Pause / Stop / Play
     if (cmd.includes("pause") || cmd.includes("stop") || cmd.includes("roko") || cmd.includes("band")) {
       if ((state.isRadioMode && !radioAudio.paused) || (!state.isRadioMode && !audio.paused)) {
         document.getElementById("drivePlayBtn")?.click();
@@ -3812,7 +3808,6 @@ function startVisualizerLoop() {
       return;
     }
 
-    // 6. Volume Up / Down / Bass
     const volSlider = document.getElementById("volSlider");
     if (volSlider && (cmd.includes("volume up") || cmd.includes("awaz badhao") || cmd.includes("tez"))) {
       volSlider.value = Math.min(100, Number(volSlider.value) + 20);
@@ -3833,33 +3828,54 @@ function startVisualizerLoop() {
     }
   }
 
+  function safeStartRecognition() {
+    if (!voiceActive || !recognition) return;
+    clearTimeout(restartTimer);
+    try {
+      recognition.start();
+    } catch (_) {}
+  }
+
   function startVoiceRecognition() {
     if (!SpeechRec) {
-      setVoiceStatus("Voice not supported on this browser", false);
+      setVoiceStatus("⚠️ Voice not supported in this browser (Use Chrome)", false);
       return;
     }
+    if (location.protocol !== "https:" && location.hostname !== "localhost") {
+      setVoiceStatus("⚠️ Mic requires HTTPS", false);
+      return;
+    }
+
     if (!recognition) {
       recognition = new SpeechRec();
-      recognition.lang = "en-IN"; // English + Hindi commands dono samajhta hai
-      recognition.continuous = true;
+      recognition.lang = "en-IN";
+      recognition.continuous = false; // Mobile Chrome ke liye false zyada reliable hai
       recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
 
-      recognition.onresult = e => {
-        const last = e.results[e.results.length - 1];
-        if (last && last.isFinal) {
-          handleVoiceCommand(last[0].transcript);
-        }
+      recognition.onstart = () => {
+        setVoiceStatus("🎙️ Listening... Say Next, Pause, Radio, Play [Song]", true);
       };
 
-      recognition.onerror = () => {
+      recognition.onresult = e => {
+        const transcript = e.results?.[0]?.[0]?.transcript;
+        if (transcript) handleVoiceCommand(transcript);
+      };
+
+      recognition.onerror = e => {
+        if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+          voiceActive = false;
+          setVoiceStatus("❌ Mic permission blocked — allow in browser settings", false);
+          return;
+        }
         if (voiceActive) {
-          setTimeout(() => { try { recognition.start(); } catch (_) {} }, 400);
+          restartTimer = setTimeout(safeStartRecognition, 500);
         }
       };
 
       recognition.onend = () => {
         if (voiceActive) {
-          try { recognition.start(); } catch (_) {}
+          restartTimer = setTimeout(safeStartRecognition, 350);
         } else {
           setVoiceStatus("Tap Mic & say: Next, Pause, Radio, Play [Song]", false);
         }
@@ -3867,47 +3883,46 @@ function startVisualizerLoop() {
     }
 
     voiceActive = true;
-    try {
-      recognition.start();
-      setVoiceStatus("🎙️ Listening... Say Next, Radio, Pause, Play [Song]", true);
-    } catch (_) {}
+    safeStartRecognition();
   }
 
   function stopVoiceRecognition() {
     voiceActive = false;
+    clearTimeout(restartTimer);
     if (recognition) {
-      try { recognition.stop(); } catch (_) {}
+      try { recognition.abort(); } catch (_) {}
     }
     setVoiceStatus("Tap Mic & say: Next, Pause, Radio, Play [Song]", false);
   }
 
-  // Car Mode khulte hi Voice Bar inject karein
+  function injectVoiceBarIntoDriveOverlay() {
+    const ov = document.getElementById("adDriveModeOverlay");
+    if (!ov || document.getElementById("driveVoiceBar")) return;
+
+    const bar = document.createElement("div");
+    bar.id = "driveVoiceBar";
+    bar.style.cssText = "text-align:center;margin-top:6px;";
+    bar.innerHTML = `
+      <button id="driveVoiceBtn" type="button" style="padding:12px 24px;border-radius:999px;border:1px solid rgba(56,189,248,0.55);background:rgba(56,189,248,0.18);color:#fff;font-size:15px;font-weight:700;cursor:pointer;">
+        🎙️ Voice Control
+      </button>
+      <div id="driveVoiceStatus" style="font-size:12px;color:#7dd3fc;margin-top:8px;">
+        Tap Mic & say: Next, Pause, Radio, Play [Song]
+      </div>
+    `;
+    ov.insertBefore(bar, ov.lastElementChild);
+
+    document.getElementById("driveVoiceBtn").onclick = () => {
+      if (voiceActive) stopVoiceRecognition();
+      else startVoiceRecognition();
+    };
+
+    document.getElementById("exitDriveModeBtn")?.addEventListener("click", stopVoiceRecognition);
+  }
+
   document.addEventListener("click", e => {
     if (e.target.closest("#launchDriveModeBtn")) {
-      setTimeout(() => {
-        const ov = document.getElementById("adDriveModeOverlay");
-        if (!ov || document.getElementById("driveVoiceBar")) return;
-
-        const bar = document.createElement("div");
-        bar.id = "driveVoiceBar";
-        bar.style.cssText = "text-align:center;margin-top:6px;";
-        bar.innerHTML = `
-          <button id="driveVoiceBtn" style="padding:12px 24px;border-radius:999px;border:1px solid rgba(56,189,248,0.55);background:rgba(56,189,248,0.18);color:#fff;font-size:15px;font-weight:700;cursor:pointer;">
-            🎙️ Voice Control
-          </button>
-          <div id="driveVoiceStatus" style="font-size:12px;color:#7dd3fc;margin-top:8px;">
-            Tap Mic & say: Next, Pause, Radio, Play [Song]
-          </div>
-        `;
-        ov.insertBefore(bar, ov.lastElementChild);
-
-        document.getElementById("driveVoiceBtn").onclick = () => {
-          if (voiceActive) stopVoiceRecognition();
-          else startVoiceRecognition();
-        };
-
-        document.getElementById("exitDriveModeBtn")?.addEventListener("click", stopVoiceRecognition);
-      }, 60);
+      setTimeout(injectVoiceBarIntoDriveOverlay, 120);
     }
   });
 })();
