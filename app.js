@@ -3911,3 +3911,331 @@ function startVisualizerLoop() {
     }
   });
 })();
+/* ==================== AD MUSIC: AUTO-DJ SMART QUEUE + RINGTONE CLIP CUTTER ==================== */
+(function initAutoDjAndRingtoneCutter() {
+  state.autoDjEnabled = localStorage.getItem("ad_music_autodj") === "1";
+  const recentAutoDjHistory = [];
+
+  /* -------------------- 1. AUTO-DJ / MOOD-MATCHED SMART QUEUE -------------------- */
+  function pickSmartNextSong() {
+    if (!Array.isArray(state.songs) || state.songs.length <= 1) return -1;
+    const current = state.songs[state.currentIndex];
+    if (!current) return (state.currentIndex + 1) % state.songs.length;
+
+    if (current.id) {
+      recentAutoDjHistory.push(current.id);
+      if (recentAutoDjHistory.length > 6) recentAutoDjHistory.shift();
+    }
+
+    const curLang = (current.language || "").toLowerCase();
+    const curCat = (current.category || "").toLowerCase();
+    const curAlb = typeof cleanAlbumName === "function" ? cleanAlbumName(current.album).toLowerCase() : "";
+
+    let bestScore = -999;
+    let candidates = [];
+
+    state.songs.forEach((s, idx) => {
+      if (idx === state.currentIndex) return;
+      let score = 0;
+      const sLang = (s.language || "").toLowerCase();
+      const sCat = (s.category || "").toLowerCase();
+      const sAlb = typeof cleanAlbumName === "function" ? cleanAlbumName(s.album).toLowerCase() : "";
+
+      if (curLang && sLang === curLang) score += 5;
+      if (curCat && sCat === curCat) score += 4;
+      if (curAlb && sAlb === curAlb) score += 1;
+      if (recentAutoDjHistory.includes(s.id)) score -= 12;
+
+      score += Math.random() * 2.5; // Slight variety among top matches
+
+      if (score > bestScore) {
+        bestScore = score;
+        candidates = [idx];
+      } else if (Math.abs(score - bestScore) < 0.5) {
+        candidates.push(idx);
+      }
+    });
+
+    return candidates.length
+      ? candidates[Math.floor(Math.random() * candidates.length)]
+      : (state.currentIndex + 1) % state.songs.length;
+  }
+
+  // Override playNextTrack so Auto-DJ picks mood-matched song when active
+  if (typeof playNextTrack === "function") {
+    const origPlayNext = playNextTrack;
+    playNextTrack = function () {
+      if (state.isRadioMode) {
+        origPlayNext();
+        return;
+      }
+      if (state.autoDjEnabled && !state.shuffle && state.songs.length > 1) {
+        const smartIdx = pickSmartNextSong();
+        if (smartIdx !== -1) {
+          playSongAtIndex(smartIdx);
+          return;
+        }
+      }
+      origPlayNext();
+    };
+  }
+
+  function injectAutoDjToggleInProCard() {
+    const proCard = document.getElementById("adProToolsCard") || document.getElementById("eqTab");
+    if (!proCard || document.getElementById("adAutoDjRow")) return;
+
+    const row = document.createElement("div");
+    row.id = "adAutoDjRow";
+    row.style.cssText = "display:flex;align-items:center;justify-content:space-between;margin-top:16px;padding:10px 12px;border-radius:12px;background:rgba(6,182,212,0.12);border:1px solid rgba(56,189,248,0.35);";
+    row.innerHTML = `
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span style="font-size:16px;">🎧</span>
+        <div>
+          <div style="font-size:13px;font-weight:700;color:#f3e8ff;">Auto-DJ Smart Queue</div>
+          <div style="font-size:10.5px;color:#7dd3fc;">Plays mood & language matched next track</div>
+        </div>
+      </div>
+      <label class="switch" style="transform:scale(0.9);">
+        <input type="checkbox" id="autoDjToggle" ${state.autoDjEnabled ? "checked" : ""}>
+        <span class="slider round"></span>
+      </label>
+    `;
+    proCard.appendChild(row);
+
+    document.getElementById("autoDjToggle").onchange = e => {
+      state.autoDjEnabled = e.target.checked;
+      localStorage.setItem("ad_music_autodj", state.autoDjEnabled ? "1" : "0");
+      if (typeof showToast === "function") {
+        showToast(state.autoDjEnabled ? "🎧 Auto-DJ Smart Queue ON" : "Auto-DJ OFF");
+      }
+    };
+  }
+
+  /* -------------------- 2. CUSTOM RINGTONE / CLIP CUTTER (15s - 30s) -------------------- */
+  function audioBufferToWavBlob(audioBuffer) {
+    const numChannels = audioBuffer.numberOfChannels;
+    const sampleRate = audioBuffer.sampleRate;
+    const length = audioBuffer.length * numChannels * 2;
+    const buffer = new ArrayBuffer(44 + length);
+    const view = new DataView(buffer);
+
+    function writeStr(offset, str) {
+      for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+    }
+
+    writeStr(0, "RIFF");
+    view.setUint32(4, 36 + length, true);
+    writeStr(8, "WAVE");
+    writeStr(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true); // PCM
+    view.setUint16(22, numChannels, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * numChannels * 2, true);
+    view.setUint16(32, numChannels * 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, "data");
+    view.setUint32(40, length, true);
+
+    let offset = 44;
+    const channels = [];
+    for (let c = 0; c < numChannels; c++) channels.push(audioBuffer.getChannelData(c));
+
+    for (let i = 0; i < audioBuffer.length; i++) {
+      for (let c = 0; c < numChannels; c++) {
+        let sample = Math.max(-1, Math.min(1, channels[c][i]));
+        view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7FFF, true);
+        offset += 2;
+      }
+    }
+    return new Blob([buffer], { type: "audio/wav" });
+  }
+
+  function openRingtoneCutterModal() {
+    if (state.isRadioMode) {
+      if (typeof showToast === "function") showToast("Switch to Music mode to cut ringtone");
+      return;
+    }
+    const song = state.songs?.[state.currentIndex];
+    if (!song || !audio.src || !audio.duration || isNaN(audio.duration)) {
+      if (typeof showToast === "function") showToast("Play a song first to cut ringtone");
+      return;
+    }
+
+    const old = document.getElementById("adRingtoneModal");
+    if (old) old.remove();
+
+    const maxDur = Math.floor(audio.duration);
+    const initialStart = Math.min(Math.floor(audio.currentTime || 0), Math.max(0, maxDur - 15));
+    let clipLen = 20;
+    let previewTimer = null;
+
+    const modal = document.createElement("div");
+    modal.id = "adRingtoneModal";
+    modal.style.cssText = `
+      position:fixed; inset:0; z-index:99996; background:rgba(4,7,18,0.88);
+      backdrop-filter:blur(10px); display:flex; align-items:center; justify-content:center; padding:16px;
+    `;
+    modal.innerHTML = `
+      <div style="width:100%;max-width:390px;background:#100c24;border:1px solid rgba(168,85,247,0.45);border-radius:20px;padding:18px;color:#f8fafc;box-shadow:0 20px 50px rgba(0,0,0,0.8);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <h3 style="margin:0;font-size:16px;color:#e9d5ff;">✂️ Ringtone / Clip Cutter</h3>
+          <button id="closeRtModal" style="background:rgba(255,255,255,0.1);border:none;color:#fff;width:28px;height:28px;border-radius:50%;cursor:pointer;">✕</button>
+        </div>
+        <div style="font-size:12.5px;color:#38bdf8;font-weight:600;margin-bottom:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+          🎵 ${song.title}
+        </div>
+
+        <div style="margin-bottom:12px;">
+          <div style="display:flex;justify-content:space-between;font-size:12px;color:#cbd5e1;margin-bottom:6px;">
+            <span>Start Position</span>
+            <strong id="rtStartLabel" style="color:#00f5d4;">${formatTime(initialStart)}</strong>
+          </div>
+          <input type="range" id="rtStartSlider" min="0" max="${Math.max(1, maxDur - 5)}" value="${initialStart}" style="width:100%;accent-color:#a855f7;">
+        </div>
+
+        <div style="margin-bottom:14px;">
+          <div style="font-size:12px;color:#cbd5e1;margin-bottom:6px;">Clip Duration</div>
+          <div style="display:flex;gap:8px;">
+            <button class="ad-mini-pill rt-len-btn" data-len="15">15 sec</button>
+            <button class="ad-mini-pill rt-len-btn active" data-len="20">20 sec</button>
+            <button class="ad-mini-pill rt-len-btn" data-len="30">30 sec</button>
+          </div>
+        </div>
+
+        <div id="rtStatusText" style="font-size:11.5px;color:#c084fc;text-align:center;min-height:18px;margin-bottom:10px;">
+          Ready to trim & download
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:10px;">
+          <button id="rtPreviewBtn" style="padding:10px;border-radius:12px;border:1px solid rgba(56,189,248,0.5);background:rgba(56,189,248,0.16);color:#7dd3fc;font-weight:700;font-size:13px;cursor:pointer;">
+            ▶ Preview
+          </button>
+          <button id="rtDownloadBtn" style="padding:10px;border-radius:12px;border:none;background:linear-gradient(135deg,#9333ea,#06b6d4);color:#fff;font-weight:700;font-size:13px;cursor:pointer;">
+            ⬇ Save Ringtone
+          </button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const startSlider = document.getElementById("rtStartSlider");
+    const startLabel = document.getElementById("rtStartLabel");
+    const statusText = document.getElementById("rtStatusText");
+
+    startSlider.oninput = () => {
+      startLabel.textContent = formatTime(Number(startSlider.value));
+    };
+
+    modal.querySelectorAll(".rt-len-btn").forEach(btn => {
+      btn.onclick = () => {
+        modal.querySelectorAll(".rt-len-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        clipLen = Number(btn.dataset.len);
+      };
+    });
+
+    document.getElementById("rtPreviewBtn").onclick = () => {
+      clearTimeout(previewTimer);
+      const startSec = Number(startSlider.value);
+      audio.currentTime = startSec;
+      audio.play();
+      if (typeof setPlayingState === "function") setPlayingState(true);
+      statusText.textContent = `Playing ${clipLen}s preview from ${formatTime(startSec)}...`;
+      previewTimer = setTimeout(() => {
+        audio.pause();
+        if (typeof setPlayingState === "function") setPlayingState(false);
+        statusText.textContent = "Preview finished";
+      }, clipLen * 1000);
+    };
+
+    document.getElementById("rtDownloadBtn").onclick = async () => {
+      const btn = document.getElementById("rtDownloadBtn");
+      btn.disabled = true;
+      btn.textContent = "Cutting...";
+      statusText.textContent = "Decoding & trimming audio clip...";
+
+      try {
+        const startSec = Number(startSlider.value);
+        const res = await fetch(audio.src);
+        const arrayBuf = await res.arrayBuffer();
+        const decodeCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const decoded = await decodeCtx.decodeAudioData(arrayBuf);
+
+        const sr = decoded.sampleRate;
+        const startSample = Math.floor(startSec * sr);
+        const endSample = Math.min(decoded.length, Math.floor((startSec + clipLen) * sr));
+        const frameCount = Math.max(1, endSample - startSample);
+
+        const trimmed = decodeCtx.createBuffer(decoded.numberOfChannels, frameCount, sr);
+        for (let ch = 0; ch < decoded.numberOfChannels; ch++) {
+          const srcData = decoded.getChannelData(ch);
+          const dstData = trimmed.getChannelData(ch);
+          for (let i = 0; i < frameCount; i++) {
+            // Smooth 0.15s fade-in & fade-out on ringtone edges
+            let gain = 1;
+            const fadeSamples = Math.floor(sr * 0.15);
+            if (i < fadeSamples) gain = i / fadeSamples;
+            else if (i > frameCount - fadeSamples) gain = (frameCount - i) / fadeSamples;
+            dstData[i] = srcData[startSample + i] * gain;
+          }
+        }
+
+        const wavBlob = audioBufferToWavBlob(trimmed);
+        const dlUrl = URL.createObjectURL(wavBlob);
+        const a = document.createElement("a");
+        const safeName = (song.title || "AD_Ringtone").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 28);
+        a.href = dlUrl;
+        a.download = `${safeName}_Ringtone_${clipLen}s.wav`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(dlUrl), 3000);
+
+        statusText.textContent = "✅ Ringtone saved to Downloads!";
+        if (typeof showToast === "function") showToast("✂️ Ringtone saved!");
+      } catch (err) {
+        statusText.textContent = "⚠️ Could not cut cloud stream (download track offline first)";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "⬇ Save Ringtone";
+      }
+    };
+
+    const closeModal = () => {
+      clearTimeout(previewTimer);
+      modal.remove();
+    };
+    document.getElementById("closeRtModal").onclick = closeModal;
+    modal.onclick = e => { if (e.target === modal) closeModal(); };
+  }
+
+  function injectRingtoneButtonInPlayer() {
+    const offlineBtn = document.getElementById("offlineBtn");
+    if (!offlineBtn || document.getElementById("ringtoneCutBtn")) return;
+
+    const btn = offlineBtn.cloneNode(false);
+    btn.id = "ringtoneCutBtn";
+    btn.title = "Cut Ringtone (15s-30s)";
+    btn.innerHTML = "✂️";
+    btn.style.fontSize = "15px";
+    offlineBtn.parentElement.insertBefore(btn, offlineBtn.nextSibling);
+    btn.onclick = openRingtoneCutterModal;
+
+    // Hide in Radio mode just like offlineBtn
+    const origSync = syncPlayerModeControls;
+    syncPlayerModeControls = function (isRadio) {
+      origSync(isRadio);
+      const rtBtn = document.getElementById("ringtoneCutBtn");
+      if (rtBtn) rtBtn.style.display = isRadio ? "none" : "";
+    };
+  }
+
+  function bootNewFeatures() {
+    setTimeout(injectAutoDjToggleInProCard, 120);
+    injectRingtoneButtonInPlayer();
+  }
+
+  document.addEventListener("DOMContentLoaded", bootNewFeatures);
+  if (document.readyState !== "loading") bootNewFeatures();
+})();
