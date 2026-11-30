@@ -4239,8 +4239,190 @@ function startVisualizerLoop() {
   document.addEventListener("DOMContentLoaded", bootNewFeatures);
   if (document.readyState !== "loading") bootNewFeatures();
 })();
-/* ==================== EQ TAB VOLUME & BOOST CLONE (2-WAY SYNCED) ==================== */
+/* ==================== EQ TAB VOLUME & BOOST CLONE (LARGE FINGER-FRIENDLY + SPARK & FIRE FX) ==================== */
 (function initEqVolumeClone() {
+  if (!document.getElementById("adEqVolFxStyles")) {
+    const st = document.createElement("style");
+    st.id = "adEqVolFxStyles";
+    st.textContent = `
+      /* Large Finger-Friendly Sliders */
+      .ad-big-slider {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 14px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.12);
+        outline: none;
+        cursor: pointer;
+        margin: 8px 0 4px;
+        transition: box-shadow 0.2s ease;
+      }
+      .ad-big-slider.vol-bar {
+        background: linear-gradient(90deg, #00f5d4 var(--pct, 100%), rgba(255,255,255,0.12) var(--pct, 100%));
+        box-shadow: 0 0 12px rgba(0, 245, 212, 0.35);
+      }
+      .ad-big-slider.vol-bar::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: radial-gradient(circle, #ffffff 20%, #00f5d4 75%);
+        border: 3px solid #041019;
+        box-shadow: 0 0 16px #00f5d4, 0 0 28px #a855f7;
+        cursor: pointer;
+      }
+      .ad-big-slider.fire-bar {
+        background: linear-gradient(90deg, #f59e0b 0%, #ef4444 var(--pct, 0%), rgba(255,255,255,0.12) var(--pct, 0%));
+        box-shadow: 0 0 16px rgba(239, 68, 68, 0.45);
+      }
+      .ad-big-slider.fire-bar::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        background: radial-gradient(circle, #fef08a 15%, #f97316 55%, #dc2626 95%);
+        border: 3px solid #1f0704;
+        box-shadow: 0 0 18px #f97316, 0 0 32px #ef4444;
+        cursor: pointer;
+      }
+
+      /* Floating Big Value Pill Above Finger */
+      #adFloatingFxBadge {
+        position: fixed;
+        pointer-events: none;
+        z-index: 100000;
+        transform: translate(-50%, -100%);
+        padding: 5px 12px;
+        border-radius: 999px;
+        font-size: 14px;
+        font-weight: 800;
+        letter-spacing: 0.5px;
+        opacity: 0;
+        transition: opacity 0.15s ease;
+      }
+
+      /* 0-100% Cyan-Purple Spark Particle */
+      .ad-vol-spark {
+        position: fixed;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        pointer-events: none;
+        z-index: 99999;
+        background: radial-gradient(circle, #ffffff 0%, #38bdf8 50%, #a855f7 100%);
+        box-shadow: 0 0 10px #00f5d4, 0 0 18px #a855f7;
+        animation: adVolSparkAnim 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      }
+      @keyframes adVolSparkAnim {
+        0%   { opacity: 1; transform: translate(-50%, -50%) scale(1.35); }
+        100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.1); }
+      }
+
+      /* 100-200% Rising Fire Flame & Ember Particle */
+      .ad-vol-fire {
+        position: fixed;
+        width: 14px;
+        height: 20px;
+        border-radius: 50% 50% 35% 35%;
+        pointer-events: none;
+        z-index: 99999;
+        background: radial-gradient(circle at 50% 70%, #fef08a 0%, #f97316 55%, #dc2626 95%);
+        box-shadow: 0 0 14px #f97316, 0 0 24px #ef4444;
+        filter: blur(0.4px);
+        animation: adVolFireRise 0.65s ease-out forwards;
+      }
+      @keyframes adVolFireRise {
+        0%   { opacity: 1; transform: translate(-50%, -50%) scale(1.15) rotate(0deg); }
+        50%  { opacity: 0.95; transform: translate(calc(-50% + var(--fx) * 0.5), calc(-50% - 34px)) scale(1.35) rotate(var(--rot)); }
+        100% { opacity: 0; transform: translate(calc(-50% + var(--fx)), calc(-50% - 72px)) scale(0.25) rotate(calc(var(--rot) * 1.5)); }
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
+  let badgeTimer = null;
+  function showAboveFingerBadge(x, y, text, isFire) {
+    let badge = document.getElementById("adFloatingFxBadge");
+    if (!badge) {
+      badge = document.createElement("div");
+      badge.id = "adFloatingFxBadge";
+      document.body.appendChild(badge);
+    }
+    badge.textContent = text;
+    badge.style.left = `${x}px`;
+    badge.style.top = `${Math.max(36, y - 48)}px`; // Ungli se 48px upar taaki saaf dikhe
+    if (isFire) {
+      badge.style.background = "linear-gradient(135deg, #f97316, #dc2626)";
+      badge.style.color = "#fef08a";
+      badge.style.boxShadow = "0 0 18px rgba(239, 68, 68, 0.85)";
+      badge.style.border = "1px solid #fde047";
+    } else {
+      badge.style.background = "linear-gradient(135deg, #06b6d4, #9333ea)";
+      badge.style.color = "#ffffff";
+      badge.style.boxShadow = "0 0 18px rgba(0, 245, 212, 0.8)";
+      badge.style.border = "1px solid #67e8f9";
+    }
+    badge.style.opacity = "1";
+    clearTimeout(badgeTimer);
+    badgeTimer = setTimeout(() => { badge.style.opacity = "0"; }, 650);
+  }
+
+  let lastFxTime = 0;
+  function spawnSparkAboveFinger(x, y) {
+    const now = performance.now();
+    if (now - lastFxTime < 35) return;
+    lastFxTime = now;
+
+    // Ungli se 42px upar origin rakhein taaki finger ke neeche na chhupe
+    const originY = Math.max(28, y - 42);
+    for (let i = 0; i < 8; i++) {
+      const sp = document.createElement("span");
+      sp.className = "ad-vol-spark";
+      const angle = -Math.PI + Math.random() * Math.PI; // Upar ki taraf arc me failega
+      const dist = 18 + Math.random() * 34;
+      sp.style.left = `${x}px`;
+      sp.style.top = `${originY}px`;
+      sp.style.setProperty("--dx", `${Math.cos(angle) * dist}px`);
+      sp.style.setProperty("--dy", `${Math.sin(angle) * dist - 10}px`);
+      document.body.appendChild(sp);
+      setTimeout(() => sp.remove(), 560);
+    }
+  }
+
+  function spawnFireAboveFinger(x, y, intensity = 1) {
+    const now = performance.now();
+    if (now - lastFxTime < 32) return;
+    lastFxTime = now;
+
+    // Ungli se 44px upar aag ki laptein uthengi
+    const originY = Math.max(30, y - 44);
+    const flames = Math.max(4, Math.round(4 + intensity * 5));
+    for (let i = 0; i < flames; i++) {
+      const fl = document.createElement("span");
+      fl.className = "ad-vol-fire";
+      const spreadX = (Math.random() - 0.5) * 44;
+      const rot = `${(Math.random() - 0.5) * 35}deg`;
+      fl.style.left = `${x + (Math.random() - 0.5) * 18}px`;
+      fl.style.top = `${originY}px`;
+      fl.style.setProperty("--fx", `${spreadX}px`);
+      fl.style.setProperty("--rot", rot);
+      document.body.appendChild(fl);
+      setTimeout(() => fl.remove(), 660);
+    }
+  }
+
+  function getThumbScreenCoords(slider) {
+    const rect = slider.getBoundingClientRect();
+    const min = Number(slider.min || 0);
+    const max = Number(slider.max || 100);
+    const val = Number(slider.value || 0);
+    const ratio = (val - min) / Math.max(1, max - min);
+    const x = rect.left + 14 + ratio * (rect.width - 28);
+    const y = rect.top + rect.height / 2;
+    return { x, y, ratio };
+  }
+
   function injectVolumeCloneInEq() {
     const eqTab = document.getElementById("eqTab");
     const mainVol = document.getElementById("volSlider");
@@ -4250,24 +4432,23 @@ function startVisualizerLoop() {
     const card = document.createElement("div");
     card.id = "eqVolCloneCard";
     card.className = "ad-pro-card";
-    card.style.marginTop = "12px";
+    card.style.marginTop = "14px";
     card.innerHTML = `
       <div class="ad-pro-title">
-        <span>🔊 Master Volume</span>
-        <span id="eqCloneVolVal" style="font-size:12px;color:#00f5d4;">${mainVol.value}%</span>
+        <span>⚡ Master Volume (0–100%)</span>
+        <strong id="eqCloneVolVal" style="font-size:15px;color:#00f5d4;">${mainVol.value}%</strong>
       </div>
-      <input type="range" id="eqCloneVolSlider" min="0" max="100" step="1" value="${mainVol.value}" style="width:100%;accent-color:#00f5d4;cursor:pointer;">
+      <input type="range" id="eqCloneVolSlider" class="ad-big-slider vol-bar" min="0" max="100" step="1" value="${mainVol.value}">
 
-      <div id="eqCloneBoostWrap" style="margin-top:14px;display:${state.isRadioMode ? "none" : "block"};">
+      <div id="eqCloneBoostWrap" style="margin-top:18px;display:${state.isRadioMode ? "none" : "block"};">
         <div class="ad-pro-title">
-          <span>🚀 Preamp Boost</span>
-          <span id="eqCloneBoostVal" style="font-size:12px;color:#c084fc;">${mainBoost ? mainBoost.value : 100}%</span>
+          <span>🔥 Turbo Fire Boost (100–200%)</span>
+          <strong id="eqCloneBoostVal" style="font-size:15px;color:#f97316;">${mainBoost ? mainBoost.value : 100}%</strong>
         </div>
-        <input type="range" id="eqCloneBoostSlider" min="100" max="200" step="1" value="${mainBoost ? mainBoost.value : 100}" style="width:100%;accent-color:#a855f7;cursor:pointer;">
+        <input type="range" id="eqCloneBoostSlider" class="ad-big-slider fire-bar" min="100" max="200" step="1" value="${mainBoost ? mainBoost.value : 100}">
       </div>
     `;
 
-    // EQ tab me sabse upar (ya #adProToolsCard ke theek upar) lagayein
     const proCard = document.getElementById("adProToolsCard");
     if (proCard) eqTab.insertBefore(card, proCard);
     else eqTab.appendChild(card);
@@ -4277,35 +4458,56 @@ function startVisualizerLoop() {
     const cloneBoost = document.getElementById("eqCloneBoostSlider");
     const cloneBoostLbl = document.getElementById("eqCloneBoostVal");
 
-    // 1. EQ Clone -> Main Player Sync
+    function updateBarFill(sl) {
+      const min = Number(sl.min || 0);
+      const max = Number(sl.max || 100);
+      const pct = ((Number(sl.value) - min) / Math.max(1, max - min)) * 100;
+      sl.style.setProperty("--pct", `${pct}%`);
+    }
+    updateBarFill(cloneVol);
+    if (cloneBoost) updateBarFill(cloneBoost);
+
+    // 0-100% Volume Handler + Spark Effect Above Finger
     cloneVol.oninput = () => {
+      updateBarFill(cloneVol);
       cloneVolLbl.textContent = `${cloneVol.value}%`;
       mainVol.value = cloneVol.value;
       mainVol.dispatchEvent(new Event("input"));
+
+      const pos = getThumbScreenCoords(cloneVol);
+      spawnSparkAboveFinger(pos.x, pos.y);
+      showAboveFingerBadge(pos.x, pos.y, `⚡ ${cloneVol.value}%`, false);
     };
 
+    // 100-200% Boost Handler + Fire Effect Above Finger
     if (cloneBoost && mainBoost) {
       cloneBoost.oninput = () => {
+        updateBarFill(cloneBoost);
         cloneBoostLbl.textContent = `${cloneBoost.value}%`;
         mainBoost.value = cloneBoost.value;
         mainBoost.dispatchEvent(new Event("input"));
+
+        const pos = getThumbScreenCoords(cloneBoost);
+        spawnFireAboveFinger(pos.x, pos.y, pos.ratio);
+        showAboveFingerBadge(pos.x, pos.y, `🔥 ${cloneBoost.value}%`, true);
       };
     }
 
-    // 2. Main Player -> EQ Clone Sync
+    // Main Player -> EQ Clone Sync
     mainVol.addEventListener("input", () => {
       cloneVol.value = mainVol.value;
+      updateBarFill(cloneVol);
       cloneVolLbl.textContent = `${mainVol.value}%`;
     });
 
     if (mainBoost && cloneBoost) {
       mainBoost.addEventListener("input", () => {
         cloneBoost.value = mainBoost.value;
+        updateBarFill(cloneBoost);
         cloneBoostLbl.textContent = `${mainBoost.value}%`;
       });
     }
 
-    // 3. Radio Mode me Boost hide/show sync
     if (typeof syncPlayerModeControls === "function") {
       const origSync = syncPlayerModeControls;
       syncPlayerModeControls = function (isRadio) {
