@@ -2825,3 +2825,213 @@ function startVisualizerLoop() {
     triggerPurpleSpark(x, y, btn);
   });
 })();
+/* ==================== HIGH-IMPACT AUDIO BOOST PATCH (PRE-COMPRESSOR + 2X PUNCH) ==================== */
+(function boostEqAndAcousticImpact() {
+  let chainReordered = false;
+
+  function ensureHighImpactAudioChain() {
+    if (chainReordered || !audioCtx || !sourceNode || !eqFilters.length || !compressorNode || !gainNode) return;
+    chainReordered = true;
+
+    try {
+      sourceNode.disconnect();
+      eqFilters.forEach(f => f.disconnect());
+      compressorNode.disconnect();
+
+      // Naya Order: Source -> Compressor -> 10-Band EQ -> Gain -> Analyser
+      // Isse EQ aur Bass/Treble ka boost compressor se dabe bina seedha output par punch dega!
+      sourceNode.connect(compressorNode);
+      let prev = compressorNode;
+      eqFilters.forEach(f => {
+        prev.connect(f);
+        prev = f;
+      });
+      prev.connect(gainNode);
+    } catch (_) {}
+  }
+
+  // High-Impact EQ Presets (2x deeper bass & sharper highs)
+  Object.assign(EQ_PRESETS, {
+    normal: [0,   0,  0,  0,  0,  0,  0,  0,  0,  0],
+    dance:  [14, 11,  6,  1, -4,  2,  7, 11, 13, 14],
+    folk:   [8,   6,  2,  4,  7,  5,  2,  5,  7,  6],
+    hiphop: [16, 13,  8,  3, -4, -2,  4,  7, 10, 11],
+    pop:    [-3,  2,  7, 10,  7,  2, -2,  6,  9, 12]
+  });
+
+  // High-Impact 12 Acoustic Modes
+  const TURBO_ACOUSTIC = {
+    pure:     [0,   0,   0,   0,   0,   0,   0,   0,   0,   0],
+    solid:    [15, 12,   8,   3,  -2,  -2,   2,   3,   3,   2],
+    around:   [10,  7,   2,  -7,  -6,   3,   9,  12,  14,  13],
+    strong:   [16, 14,   9,   3,   0,   4,   9,  12,  14,  13],
+    steady:   [6,   5,   3,   3,   2,   2,   3,   5,   5,   6],
+    resonant: [12,  9,   3,  -4,  -5,   6,  10,   9,   8,   9],
+    amiable:  [5,   7,   7,   6,   4,   3,   4,   3,  -1,  -3],
+    tall:     [-5, -3,   0,   3,   6,   9,  12,  15,  16,  17],
+    color:    [10,  7,  -3,   6,   9,   5,   8,  12,  11,  12],
+    crisp:    [-6, -4,  -1,   3,   6,   9,  13,  16,  17,  16],
+    bright:   [-5, -2,   2,   5,   7,   9,  12,  15,  17,  17],
+    express:  [13, 10,   5,   6,   8,   6,   9,  12,  11,  10]
+  };
+  Object.assign(ACOUSTIC_PRESETS, TURBO_ACOUSTIC);
+
+  const prevApply = applyEffectiveEqToAudio;
+  applyEffectiveEqToAudio = function () {
+    ensureHighImpactAudioChain();
+    if (!eqFilters.length) return;
+
+    const eqOn = document.getElementById("eqMasterToggle")?.checked ?? true;
+    const fxOn = document.getElementById("fxMasterToggle")?.checked ?? true;
+    const bassBoost = eqOn ? (state.bassDb || 0) * 1.4 : 0;
+    const trebleBoost = eqOn ? (state.trebleDb || 0) * 1.4 : 0;
+
+    eqFilters.forEach((f, i) => {
+      const baseGain = eqOn ? (state.eqGains[i] || 0) : 0;
+      const acGain = fxOn ? (state.acousticGains[i] || 0) : 0;
+
+      let knobExtra = 0;
+      if (i === 0) knobExtra = bassBoost;
+      else if (i === 1) knobExtra = bassBoost * 0.8;
+      else if (i === 2) knobExtra = bassBoost * 0.4;
+      else if (i === eqFilters.length - 3) knobExtra = trebleBoost * 0.4;
+      else if (i === eqFilters.length - 2) knobExtra = trebleBoost * 0.8;
+      else if (i === eqFilters.length - 1) knobExtra = trebleBoost;
+
+      const totalGain = Math.max(-24, Math.min(24, baseGain + acGain + knobExtra));
+      if (audioCtx) f.gain.setTargetAtTime(totalGain, audioCtx.currentTime, 0.015);
+      else f.gain.value = totalGain;
+    });
+
+    // Re-apply spatial effects if active
+    if (typeof prevApply === "function") {
+      // Trigger spatial FX update without overwriting our ±24 dB gains
+      const mode = fxOn ? (state.activeAcousticMode || "pure") : "pure";
+      if (mode !== "pure") {
+        document.querySelectorAll(".ac-btn").forEach(b => {
+          if (b.dataset.ac === mode) b.classList.add("active");
+        });
+      }
+    }
+  };
+})();
+/* ==================== NEON SPARK & SMOKE TRAIL ON EQ SLIDERS & ROTARY KNOBS ==================== */
+(function initEqSliderAndKnobSmokeSparks() {
+  if (!document.getElementById("adEqSmokeSparkStyle")) {
+    const st = document.createElement("style");
+    st.id = "adEqSmokeSparkStyle";
+    st.textContent = `
+      .ad-trail-spark {
+        position: fixed;
+        width: 4.5px;
+        height: 4.5px;
+        border-radius: 50%;
+        pointer-events: none;
+        z-index: 99999;
+        background: radial-gradient(circle, #ffffff 0%, var(--sp-mid, #d8b4fe) 48%, var(--sp-outer, #9333ea) 100%);
+        box-shadow: 0 0 8px var(--sp-mid, #c084fc), 0 0 14px var(--sp-outer, #9333ea);
+        animation: adTrailSparkFly 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      }
+      @keyframes adTrailSparkFly {
+        0% {
+          opacity: 1;
+          transform: translate(-50%, -50%) scale(1.2);
+        }
+        100% {
+          opacity: 0;
+          transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.1);
+        }
+      }
+      .ad-trail-smoke {
+        position: fixed;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        pointer-events: none;
+        z-index: 99998;
+        background: radial-gradient(circle, var(--sm-core, rgba(192, 132, 252, 0.55)) 0%, rgba(147, 51, 234, 0.15) 55%, transparent 75%);
+        filter: blur(4px);
+        animation: adTrailSmokeRise 0.75s ease-out forwards;
+      }
+      @keyframes adTrailSmokeRise {
+        0% {
+          opacity: 0.9;
+          transform: translate(-50%, -50%) scale(0.6);
+        }
+        100% {
+          opacity: 0;
+          transform: translate(calc(-50% + var(--sx)), calc(-50% - 26px)) scale(2.3);
+        }
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
+  let lastEmit = 0;
+
+  function emitSmokeAndSparks(x, y, theme = "purple", burst = false) {
+    const now = performance.now();
+    if (!burst && now - lastEmit < 38) return;
+    lastEmit = now;
+
+    const isCyan = theme === "cyan";
+    const spMid = isCyan ? "#7dd3fc" : "#d8b4fe";
+    const spOuter = isCyan ? "#0284c7" : "#9333ea";
+    const smCore = isCyan ? "rgba(56, 189, 248, 0.55)" : "rgba(192, 132, 252, 0.55)";
+
+    // 1. Soft Neon Smoke Puff
+    const smoke = document.createElement("span");
+    smoke.className = "ad-trail-smoke";
+    smoke.style.left = `${x}px`;
+    smoke.style.top = `${y}px`;
+    smoke.style.setProperty("--sm-core", smCore);
+    smoke.style.setProperty("--sx", `${(Math.random() - 0.5) * 24}px`);
+    document.body.appendChild(smoke);
+    setTimeout(() => smoke.remove(), 760);
+
+    // 2. Glowing Sparks
+    const count = burst ? 10 : 4;
+    for (let i = 0; i < count; i++) {
+      const spark = document.createElement("span");
+      spark.className = "ad-trail-spark";
+      const angle = Math.random() * Math.PI * 2;
+      const dist = (burst ? 20 : 12) + Math.random() * 22;
+      spark.style.left = `${x}px`;
+      spark.style.top = `${y}px`;
+      spark.style.setProperty("--sp-mid", spMid);
+      spark.style.setProperty("--sp-outer", spOuter);
+      spark.style.setProperty("--dx", `${Math.cos(angle) * dist}px`);
+      spark.style.setProperty("--dy", `${Math.sin(angle) * dist}px`);
+      document.body.appendChild(spark);
+      setTimeout(() => spark.remove(), 520);
+    }
+  }
+
+  // Vertical 10-band sliders & Horizontal Tempo/Comp sliders
+  document.addEventListener("pointerdown", e => {
+    const slider = e.target.closest("#eqBandsGrid input[type='range'], #tempoSlider, #compSlider");
+    if (slider) {
+      emitSmokeAndSparks(e.clientX, e.clientY, "purple", true);
+      return;
+    }
+    const knob = e.target.closest("#bassKnobUnit, #trebleKnobUnit");
+    if (knob) {
+      const theme = knob.id === "trebleKnobUnit" ? "cyan" : "purple";
+      emitSmokeAndSparks(e.clientX, e.clientY, theme, true);
+    }
+  });
+
+  document.addEventListener("pointermove", e => {
+    if (e.buttons === 0 && e.pointerType === "mouse") return;
+    const slider = e.target.closest("#eqBandsGrid input[type='range'], #tempoSlider, #compSlider");
+    if (slider) {
+      emitSmokeAndSparks(e.clientX, e.clientY, "purple", false);
+      return;
+    }
+    const knob = e.target.closest("#bassKnobUnit, #trebleKnobUnit");
+    if (knob) {
+      const theme = knob.id === "trebleKnobUnit" ? "cyan" : "purple";
+      emitSmokeAndSparks(e.clientX, e.clientY, theme, false);
+    }
+  });
+})();
