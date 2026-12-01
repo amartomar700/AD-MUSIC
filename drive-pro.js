@@ -1,5 +1,7 @@
-/* ==================== AD DRIVE PRO (CAR MODE + SYNCED VOLUME & BOOST) ==================== */
+/* ==================== AD DRIVE PRO (CAR MODE + SYNCED VOLUME/BOOST + FULL-SCREEN WAVE) ==================== */
 (function initAdDrivePro() {
+  let driveWaveCanvas, driveWaveCtx, driveWaveAnimId, driveWavePulse = 0, driveWavePhase = 0;
+
   if (!document.getElementById("adDriveProStyles")) {
     const st = document.createElement("style");
     st.id = "adDriveProStyles";
@@ -18,6 +20,23 @@
       }
       #adDriveModeOverlay.open {
         display: flex;
+      }
+      #driveFullScreenWaveCanvas {
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        height: 100vh;
+        pointer-events: none;
+        z-index: 0;
+        opacity: 0;
+        transition: opacity 0.25s ease;
+      }
+      #driveFullScreenWaveCanvas.active {
+        opacity: 1;
+      }
+      #adDriveModeOverlay > *:not(#driveFullScreenWaveCanvas) {
+        position: relative;
+        z-index: 1;
       }
       .drive-top-bar {
         display: flex;
@@ -166,8 +185,130 @@
     document.head.appendChild(st);
   }
 
+  function resizeDriveWave() {
+    if (!driveWaveCanvas) return;
+    driveWaveCanvas.width = window.innerWidth;
+    driveWaveCanvas.height = window.innerHeight;
+  }
+
+  function ensureDriveFullScreenWave() {
+    const ov = document.getElementById("adDriveModeOverlay");
+    if (!ov) return;
+
+    driveWaveCanvas = document.getElementById("driveFullScreenWaveCanvas");
+    if (!driveWaveCanvas) {
+      driveWaveCanvas = document.createElement("canvas");
+      driveWaveCanvas.id = "driveFullScreenWaveCanvas";
+      ov.prepend(driveWaveCanvas);
+    }
+    driveWaveCtx = driveWaveCanvas.getContext("2d");
+    resizeDriveWave();
+    window.removeEventListener("resize", resizeDriveWave);
+    window.addEventListener("resize", resizeDriveWave);
+  }
+
+  function triggerDriveVolumeWave(volPercent = 50, isBoost = false) {
+    ensureDriveFullScreenWave();
+    if (!driveWaveCanvas || !driveWaveCtx) return;
+
+    const normVol = Math.max(0.15, Math.min(1, Number(volPercent || 0) / 100));
+    driveWavePulse = Math.max(driveWavePulse, 0.55 + normVol * 0.45);
+    driveWaveCanvas.classList.add("active");
+
+    if (driveWaveAnimId) return;
+
+    function renderWaveFrame() {
+      if (!driveWaveCtx || !driveWaveCanvas) return;
+      const w = driveWaveCanvas.width;
+      const h = driveWaveCanvas.height;
+      driveWaveCtx.clearRect(0, 0, w, h);
+
+      driveWavePhase += 0.14;
+      driveWavePulse *= 0.94;
+
+      const layers = isBoost
+        ? [
+            { amp: 52 * driveWavePulse, freq: 0.011, speed: 1.05, color: "rgba(251, 146, 60, 0.45)", width: 3 },
+            { amp: 76 * driveWavePulse, freq: 0.008, speed: -0.8, color: "rgba(239, 68, 68, 0.35)", width: 2.5 },
+            { amp: 96 * driveWavePulse, freq: 0.006, speed: 0.6, color: "rgba(250, 204, 21, 0.34)", width: 2.5 }
+          ]
+        : [
+            { amp: 46 * driveWavePulse, freq: 0.011, speed: 1.0, color: "rgba(0, 245, 212, 0.42)", width: 3 },
+            { amp: 68 * driveWavePulse, freq: 0.008, speed: -0.75, color: "rgba(56, 189, 248, 0.32)", width: 2.5 },
+            { amp: 88 * driveWavePulse, freq: 0.006, speed: 0.55, color: "rgba(168, 85, 247, 0.36)", width: 2.5 }
+          ];
+
+      const midY = h * 0.52;
+
+      layers.forEach((layer, idx) => {
+        driveWaveCtx.beginPath();
+        driveWaveCtx.strokeStyle = layer.color;
+        driveWaveCtx.lineWidth = layer.width;
+
+        for (let x = 0; x <= w; x += 8) {
+          const edgeFade = Math.sin((x / Math.max(1, w)) * Math.PI);
+          const y =
+            midY +
+            Math.sin(x * layer.freq + driveWavePhase * layer.speed + idx) *
+              layer.amp *
+              edgeFade;
+          if (x === 0) driveWaveCtx.moveTo(x, y);
+          else driveWaveCtx.lineTo(x, y);
+        }
+        driveWaveCtx.stroke();
+      });
+
+      if (driveWavePulse > 0.02) {
+        driveWaveAnimId = requestAnimationFrame(renderWaveFrame);
+      } else {
+        driveWaveCtx.clearRect(0, 0, w, h);
+        driveWaveCanvas.classList.remove("active");
+        driveWaveAnimId = null;
+      }
+    }
+
+    driveWaveAnimId = requestAnimationFrame(renderWaveFrame);
+  }
+
+  window.syncDriveModeInfo = function syncDriveModeInfo() {
+    if (typeof state === "undefined") return;
+    const titleEl = document.getElementById("driveTrackTitle");
+    const subEl = document.getElementById("driveTrackSub");
+    const mBtn = document.getElementById("driveMusicModeBtn");
+    const rBtn = document.getElementById("driveRadioModeBtn");
+    const boostWrap = document.getElementById("driveCloneBoostWrap");
+    const mainVol = document.getElementById("volSlider");
+    const dVol = document.getElementById("driveCloneVolSlider");
+    const dVolLbl = document.getElementById("driveCloneVolVal");
+
+    if (mBtn) mBtn.classList.toggle("active", !state.isRadioMode);
+    if (rBtn) rBtn.classList.toggle("active", Boolean(state.isRadioMode));
+    if (boostWrap) boostWrap.style.display = state.isRadioMode ? "none" : "block";
+    if (mainVol && dVol && dVolLbl) {
+      dVol.value = mainVol.value;
+      dVolLbl.textContent = `${mainVol.value}%`;
+    }
+
+    if (!titleEl || !subEl) return;
+    if (state.isRadioMode) {
+      const list = typeof getVisibleRadios === "function" ? getVisibleRadios() : [];
+      const rad = list[state.radioIndex];
+      titleEl.textContent = rad ? rad.name : "Live FM Radio";
+      subEl.textContent = `📻 ${rad?.genre || "Live FM Stream"}`;
+    } else {
+      const song = state.songs?.[state.currentIndex];
+      const alb = typeof cleanAlbumName === "function" ? cleanAlbumName(song?.album) : (song?.album || "");
+      titleEl.textContent = song ? song.title : "No Track Selected";
+      subEl.textContent = song ? `🎵 ${alb} • ${song.language || ""}` : "Music Mode";
+    }
+  };
+
   window.buildDriveModeOverlay = function buildDriveModeOverlay() {
-    if (document.getElementById("adDriveModeOverlay")) return;
+    if (document.getElementById("adDriveModeOverlay")) {
+      ensureDriveFullScreenWave();
+      return;
+    }
+
     const isRadio = Boolean(typeof state !== "undefined" && state.isRadioMode);
     const mainVol = document.getElementById("volSlider");
     const mainBoost = document.getElementById("boostSlider");
@@ -218,6 +359,7 @@
       <div style="text-align:center;font-size:12px;color:#94a3b8;">Large touch controls • Switch Music or Radio anytime</div>
     `;
     document.body.appendChild(ov);
+    ensureDriveFullScreenWave();
 
     const dVol = document.getElementById("driveCloneVolSlider");
     const dVolLbl = document.getElementById("driveCloneVolVal");
@@ -229,6 +371,7 @@
         dVolLbl.textContent = `${dVol.value}%`;
         mainVol.value = dVol.value;
         mainVol.dispatchEvent(new Event("input"));
+        triggerDriveVolumeWave(dVol.value, false);
       };
       mainVol.addEventListener("input", () => {
         dVol.value = mainVol.value;
@@ -241,6 +384,8 @@
         dBoostLbl.textContent = `${dBoost.value}%`;
         mainBoost.value = dBoost.value;
         mainBoost.dispatchEvent(new Event("input"));
+        const boostNorm = Math.max(0, Math.min(100, (Number(dBoost.value) - 100)));
+        triggerDriveVolumeWave(boostNorm, true);
       };
       mainBoost.addEventListener("input", () => {
         dBoost.value = mainBoost.value;
@@ -290,36 +435,11 @@
     };
   };
 
-  window.syncDriveModeInfo = function syncDriveModeInfo() {
-    if (typeof state === "undefined") return;
-    const titleEl = document.getElementById("driveTrackTitle");
-    const subEl = document.getElementById("driveTrackSub");
-    const mBtn = document.getElementById("driveMusicModeBtn");
-    const rBtn = document.getElementById("driveRadioModeBtn");
-    const boostWrap = document.getElementById("driveCloneBoostWrap");
-    const mainVol = document.getElementById("volSlider");
-    const dVol = document.getElementById("driveCloneVolSlider");
-    const dVolLbl = document.getElementById("driveCloneVolVal");
-
-    if (mBtn) mBtn.classList.toggle("active", !state.isRadioMode);
-    if (rBtn) rBtn.classList.toggle("active", Boolean(state.isRadioMode));
-    if (boostWrap) boostWrap.style.display = state.isRadioMode ? "none" : "block";
-    if (mainVol && dVol && dVolLbl) {
-      dVol.value = mainVol.value;
-      dVolLbl.textContent = `${mainVol.value}%`;
+  document.addEventListener("click", e => {
+    if (e.target.closest("#launchDriveModeBtn")) {
+      window.buildDriveModeOverlay();
+      window.syncDriveModeInfo();
+      document.getElementById("adDriveModeOverlay")?.classList.add("open");
     }
-
-    if (!titleEl || !subEl) return;
-    if (state.isRadioMode) {
-      const list = typeof getVisibleRadios === "function" ? getVisibleRadios() : [];
-      const rad = list[state.radioIndex];
-      titleEl.textContent = rad ? rad.name : "Live FM Radio";
-      subEl.textContent = `📻 ${rad?.genre || "Live FM Stream"}`;
-    } else {
-      const song = state.songs?.[state.currentIndex];
-      const alb = typeof cleanAlbumName === "function" ? cleanAlbumName(song?.album) : (song?.album || "");
-      titleEl.textContent = song ? song.title : "No Track Selected";
-      subEl.textContent = song ? `🎵 ${alb} • ${song.language || ""}` : "Music Mode";
-    }
-  };
+  });
 })();
