@@ -4407,3 +4407,215 @@ function startVisualizerLoop() {
   if (document.readyState !== "loading") applyDefaultVol();
   setTimeout(applyDefaultVol, 300);
 })();
+/* ==================== MASTER VOLUME CAP + BOOST REMOVAL + EQ & NAVBAR FIT ==================== */
+(function finalizeMasterCapAndEqUi() {
+  if (typeof state !== "undefined") {
+    const savedCap = localStorage.getItem("admusic_master_vol_cap");
+    state.masterVolumeCap = savedCap !== null
+      ? Math.max(0, Math.min(100, Number(savedCap)))
+      : (typeof state.masterVolumeCap === "number" ? state.masterVolumeCap : 100);
+  }
+
+  window.getEffectiveMasterVolume = function getEffectiveMasterVolume(userSliderVal) {
+    const rawUser = userSliderVal !== undefined
+      ? Number(userSliderVal)
+      : Number(document.getElementById("volSlider")?.value ?? 25);
+    const userPct = Math.max(0, Math.min(100, rawUser)) / 100;
+    const capPct = Math.max(0, Math.min(100, Number(state?.masterVolumeCap ?? 100))) / 100;
+    return Math.max(0, Math.min(1, userPct * capPct));
+  };
+
+  window.applyEffectiveVolume = function applyEffectiveVolume(userSliderVal) {
+    const effVol = window.getEffectiveMasterVolume(userSliderVal);
+    if (typeof radioAudio !== "undefined" && radioAudio) {
+      radioAudio.volume = effVol;
+    }
+    if (typeof gainNode !== "undefined" && gainNode && typeof audioCtx !== "undefined" && audioCtx) {
+      gainNode.gain.setTargetAtTime(effVol, audioCtx.currentTime, 0.015);
+    } else if (typeof audio !== "undefined" && audio) {
+      audio.volume = effVol;
+    }
+  };
+
+  function enforceNoBoostAndCap() {
+    ["boostLine", "boostSlider", "eqCloneBoostWrap", "eqCloneBoostSlider", "driveCloneBoostWrap", "driveCloneBoostSlider"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.style.setProperty("display", "none", "important");
+        if (el.tagName === "INPUT") el.value = "100";
+      }
+    });
+    window.applyEffectiveVolume();
+  }
+
+  function injectEqAndNavbarFixCss() {
+    if (document.getElementById("adEqAndNavbarFixCSS")) return;
+    const st = document.createElement("style");
+    st.id = "adEqAndNavbarFixCSS";
+    st.textContent = `
+      html, body, #appShell, .app-shell, .main-content, .tab-view {
+        max-width: 100vw !important;
+        overflow-x: hidden !important;
+        box-sizing: border-box !important;
+      }
+      .tab-view, #eqTab, #tracksTab, #radioTab, #settingsTab {
+        padding-bottom: 92px !important;
+      }
+      .nav-tabs, .top-tabs, [class*="top-nav"] {
+        display: flex !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        gap: 4px !important;
+        padding: 4px 6px !important;
+        box-sizing: border-box !important;
+      }
+      .nav-tab {
+        flex: 1 1 0 !important;
+        min-width: 0 !important;
+        padding: 7px 4px !important;
+        font-size: 11.5px !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+      }
+      #eqTab, #eqTab * {
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+      }
+      #eqTab .eq-presets, #eqTab .ac-grid, #eqTab .ad-pill-row,
+      #eqTab [class*="preset"], #eqTab [class*="acoustic"] {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        gap: 6px !important;
+        width: 100% !important;
+      }
+      #eqTab .eq-preset-btn, #eqTab .ac-btn, #eqTab .ad-mini-pill {
+        flex: 1 1 calc(25% - 6px) !important;
+        min-width: 64px !important;
+        padding: 7px 5px !important;
+        font-size: 11px !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+      }
+      #eqBandsGrid {
+        display: grid !important;
+        grid-template-columns: repeat(10, minmax(0, 1fr)) !important;
+        gap: 3px !important;
+        width: 100% !important;
+      }
+      #boostLine, #boostSlider, #eqCloneBoostWrap, #driveCloneBoostWrap {
+        display: none !important;
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
+  window.injectAdminMasterVolumeBox = function injectAdminMasterVolumeBox() {
+    const adminSec = document.getElementById("adminSection");
+    if (!adminSec || document.getElementById("adminMasterVolBox")) return;
+
+    const curCap = Math.max(0, Math.min(100, Number(state?.masterVolumeCap ?? 100)));
+    const box = document.createElement("div");
+    box.id = "adminMasterVolBox";
+    box.style.cssText = `
+      margin: 10px 0; padding: 12px; border-radius: 12px;
+      background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.3);
+    `;
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <strong style="font-size:12.5px;color:#7dd3fc;">🎚️ User Master Volume Limit</strong>
+        <span id="adminMasterVolLbl" style="font-size:12.5px;font-weight:700;color:#00f5d4;">${curCap}%</span>
+      </div>
+      <div class="muted" style="font-size:11px;margin-bottom:8px;">
+        Yahan se kam karne par sabhi users ko volume utna hi kam milega (0–100%).
+      </div>
+      <input type="range" id="adminMasterVolSlider" min="0" max="100" step="1" value="${curCap}" style="width:100%;accent-color:#00f5d4;cursor:pointer;margin-bottom:8px;">
+      <button id="saveMasterVolBtn" type="button" class="btn-primary full-w">Save Master Volume Limit</button>
+    `;
+
+    const bcastBox = document.getElementById("adminBroadcastBox");
+    if (bcastBox && bcastBox.nextSibling) adminSec.insertBefore(box, bcastBox.nextSibling);
+    else adminSec.prepend(box);
+
+    const slider = document.getElementById("adminMasterVolSlider");
+    const lbl = document.getElementById("adminMasterVolLbl");
+    const saveBtn = document.getElementById("saveMasterVolBtn");
+
+    slider.oninput = () => {
+      const val = Number(slider.value);
+      lbl.textContent = `${val}%`;
+      if (typeof state !== "undefined") state.masterVolumeCap = val;
+      localStorage.setItem("admusic_master_vol_cap", String(val));
+      window.applyEffectiveVolume();
+    };
+
+    saveBtn.onclick = async () => {
+      const capVal = Number(slider.value);
+      if (typeof state !== "undefined") state.masterVolumeCap = capVal;
+      localStorage.setItem("admusic_master_vol_cap", String(capVal));
+      window.applyEffectiveVolume();
+
+      if (typeof GAS_WEBAPP_URL !== "undefined" && state?.user?.email) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = "Saving...";
+        try {
+          const res = await fetch(GAS_WEBAPP_URL, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({
+              action: "setMasterVolumeCap",
+              email: state.user.email,
+              masterVolumeCap: capVal
+            })
+          });
+          const data = await res.json();
+          if (typeof showToast === "function") showToast(data.message || `Master volume set to ${capVal}%`);
+        } catch (_) {
+          if (typeof showToast === "function") showToast(`Saved locally: ${capVal}%`);
+        } finally {
+          saveBtn.disabled = false;
+          saveBtn.textContent = "Save Master Volume Limit";
+        }
+      }
+    };
+  };
+
+  document.addEventListener("input", e => {
+    if (!e.target) return;
+    if (e.target.id === "volSlider") {
+      const lbl = document.getElementById("volVal");
+      if (lbl) lbl.textContent = `${e.target.value}%`;
+      window.applyEffectiveVolume(e.target.value);
+    } else if (e.target.id === "eqCloneVolSlider") {
+      const mainVol = document.getElementById("volSlider");
+      if (mainVol) {
+        mainVol.value = e.target.value;
+        const lbl = document.getElementById("volVal");
+        if (lbl) lbl.textContent = `${e.target.value}%`;
+      }
+      window.applyEffectiveVolume(e.target.value);
+    }
+  });
+
+  if (typeof loadAdminData === "function") {
+    const origLoadAdminData = loadAdminData;
+    loadAdminData = async function (...args) {
+      const res = await origLoadAdminData.apply(this, args);
+      window.injectAdminMasterVolumeBox();
+      return res;
+    };
+  }
+
+  function bootFinalFixes() {
+    injectEqAndNavbarFixCss();
+    enforceNoBoostAndCap();
+    if (typeof state !== "undefined" && state?.user?.role === "ADMIN") {
+      window.injectAdminMasterVolumeBox();
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => setTimeout(bootFinalFixes, 220));
+  if (document.readyState !== "loading") setTimeout(bootFinalFixes, 220);
+  setTimeout(bootFinalFixes, 600);
+})();
