@@ -4371,3 +4371,37 @@ function showToast(text) {
     }, 150);
   });
 })();
+window.renderRadioList = function () {
+  const box = document.getElementById("radioListContainer");
+  if (!box) return;
+
+  const q = (document.getElementById("radioSearchInput")?.value || "").toLowerCase().trim();
+  const base = (typeof state !== "undefined" && Array.isArray(state.radios) && state.radios.length)
+    ? state.radios
+    : (typeof DEFAULT_RADIOS !== "undefined" ? DEFAULT_RADIOS : []);
+
+  const badge = document.getElementById("radioCountBadge");
+  if (badge) badge.textContent = `${base.length} Stations`;
+
+  const filtered = base.filter(r => {
+    if (!r || !(r.streamUrl || r.url)) return false;
+    if (!q) return true;
+    return String(r.name || "").toLowerCase().includes(q) || String(r.genre || "").toLowerCase().includes(q);
+  });
+
+  box.innerHTML = filtered.map((r, i) => `
+    <div class="track-item" onclick="if(typeof playRadioAtIndex==='function') playRadioAtIndex(${i})" style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.08);cursor:pointer;">
+      <div class="item-info" style="flex:1;min-width:0;">
+        <div class="item-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${String(r.name || "FM Station")}</div>
+        <div class="item-sub">${String(r.genre || "Live FM")}</div>
+      </div>
+      <button type="button" class="mini-btn">▶</button>
+    </div>
+  `).join("") || `<div class="muted" style="text-align:center;padding:16px;">No stations found</div>`;
+};
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", () => setTimeout(window.renderRadioList, 100));
+} else {
+  setTimeout(window.renderRadioList, 100);
+}
