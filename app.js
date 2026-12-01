@@ -1,9 +1,9 @@
 /**
- * AD Music PWA — Complete Engine v7.4.1 (Clean Single-File Release)
+ * AD Music PWA — Complete Engine v7.4.5 (Clean Single-File Release)
  */
 
 const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbwSr-j8h-BR8mgzU2c-9K0yuLokz7qcTAV8uxsW3ih8XLOADPCamdIg6OxIt7sNsZqQ/exec";
-const APP_VERSION = "v7.3.1";
+const APP_VERSION = "v7.4.5";
 
 const LANGUAGES = ["All", "Hindi", "Marathi", "Punjabi", "English", "South", "Bengali"];
 const CATEGORIES = [
@@ -688,6 +688,7 @@ function syncPlayerModeControls(isRadio) {
   const inlineStatus = document.getElementById("radioInlineStatus");
   if (inlineStatus) {
     inlineStatus.classList.toggle("hidden", !isRadio);
+    inlineStatus.style.display = isRadio ? "inline-block" : "none";
     if (!isRadio) inlineStatus.innerHTML = "";
   }
 
@@ -726,8 +727,14 @@ function setRadioStatusBadge(status, subText = "") {
     html = `<span class="ad-status-dot ad-dot-offline"></span><strong style="color:#f87171;">OFFLINE</strong>${subText ? " • " + escapeHtmlText(subText) : ""}`;
   }
 
-  if (inlineEl) inlineEl.innerHTML = html;
-  if (artistEl) artistEl.innerHTML = html;
+  if (inlineEl) {
+    inlineEl.classList.remove("hidden");
+    inlineEl.style.display = "inline-block";
+    inlineEl.innerHTML = html;
+  }
+  if (artistEl) {
+    artistEl.innerHTML = html;
+  }
 }
 
 /* ==================== INDEXEDDB SLIDING-WINDOW OFFLINE CACHE ==================== */
@@ -2934,19 +2941,6 @@ function setPlayingState(playing) {
   if (playing) startVisualizerLoop();
 }
 
-function setRadioStatusBadge(status, subText = "") {
-  const artistEl = document.getElementById("playerArtist");
-  if (!artistEl) return;
-
-  if (status === "LIVE") {
-    artistEl.innerHTML = `<span class="ad-status-dot ad-dot-live"></span><strong style="color:#4ade80;">LIVE FM</strong>`;
-  } else if (status === "CONNECTING") {
-    artistEl.innerHTML = `<span class="ad-status-dot ad-dot-connecting"></span><strong style="color:#facc15;">CONNECTING</strong>`;
-  } else if (status === "OFFLINE") {
-    artistEl.innerHTML = `<span class="ad-status-dot ad-dot-offline"></span><strong style="color:#f87171;">OFFLINE</strong>${subText ? " • " + escapeHtmlText(subText) : ""}`;
-  }
-}
-
 function syncModeSwitchUI(isRadio) {
   const toggle = document.getElementById("modeReactorToggle");
   const lblMusic = document.getElementById("modeLblMusic");
@@ -2961,7 +2955,7 @@ function syncModeSwitchUI(isRadio) {
 
 function getVisibleRadios() {
   const base = state.radios.length ? state.radios : DEFAULT_RADIOS;
-  const visible = base.filter(r => !state.hiddenRadios.has(r.id || r.name));
+  const visible = base.filter(r => r && (r.streamUrl || r.url) && !state.hiddenRadios.has(r.id || r.name));
   const favFirst = [];
   const rest = [];
   visible.forEach(r => {
@@ -3020,8 +3014,16 @@ function restoreHiddenRadios() {
 }
 
 function renderRadioList() {
+  const radioSection = document.getElementById("radioTab");
+  if (radioSection) {
+    radioSection.style.minHeight = "0";
+    radioSection.style.flex = "1 1 auto";
+  }
+
   const box = document.getElementById("radioListContainer");
   if (!box) return;
+  box.style.display = "block";
+
   const q = (document.getElementById("radioSearchInput")?.value || "").toLowerCase().trim();
   const list = getVisibleRadios();
 
@@ -3029,30 +3031,29 @@ function renderRadioList() {
   if (countBadge) countBadge.textContent = `${list.length} Stations`;
 
   box.innerHTML = "";
-  let shownCount = 0;
+  let shown = 0;
 
   list.forEach((rad, idx) => {
-    const stream = (rad.streamUrl || rad.url || "").trim();
-    if (!stream) return;
-    if (q && !rad.name.toLowerCase().includes(q) && !(rad.genre || "").toLowerCase().includes(q)) return;
+    if (q && !String(rad.name || "").toLowerCase().includes(q) && !String(rad.genre || "").toLowerCase().includes(q)) return;
 
-    shownCount++;
+    shown++;
     const isActive = state.isRadioMode && state.radioIndex === idx;
     const radKey = rad.id || rad.name;
     const isLiked = state.favoriteRadios.has(radKey);
     const baseId = rad.id === "rad_23" ? "rad_22" : rad.id;
-    const thumb = (rad.logoUrl || `radio-thumbs/${baseId}.webp`).trim();
+    const thumb = String(rad.logoUrl || `radio-thumbs/${baseId}.webp`).trim();
 
     const row = document.createElement("div");
     row.className = "track-item" + (isActive ? " now-active" : "");
     row.style.cssText = `
       display:flex; justify-content:space-between; align-items:center; gap:12px;
-      padding:10px 14px; border-radius:14px; cursor:pointer;
+      padding:10px 14px; border-radius:14px; cursor:pointer; margin-bottom:8px;
       background:${isActive ? "rgba(168,85,247,0.18)" : isLiked ? "rgba(244,63,94,0.08)" : "rgba(255,255,255,0.04)"};
       border:1px solid ${isActive ? "#a855f7" : isLiked ? "rgba(244,63,94,0.35)" : "rgba(255,255,255,0.08)"};
     `;
 
-    const thumbHTML = `<img src="${thumb}" alt="" style="width:44px; height:44px; border-radius:10px; object-fit:cover; flex-shrink:0; background:#1e293b;" onerror="if(!this.dataset.step){this.dataset.step='1';this.src='radio-thumbs/${baseId}.png';}else if(this.dataset.step==='1'){this.dataset.step='2';this.src='radio-thumbs/${baseId}.jpg';}else{this.outerHTML='<div style=\\'width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,#7c3aed,#0d9488);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;\\'>📻</div>';}" />`;
+    const fallbackDiv = `<div style="width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,#7c3aed,#0d9488);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">📻</div>`;
+    const thumbHTML = `<img src="${escapeHtmlText(thumb)}" alt="" style="width:44px; height:44px; border-radius:10px; object-fit:cover; flex-shrink:0; background:#1e293b;" onerror="if(!this.dataset.step){this.dataset.step='1';this.src='radio-thumbs/${escapeHtmlText(baseId)}.png';}else if(this.dataset.step==='1'){this.dataset.step='2';this.src='radio-thumbs/${escapeHtmlText(baseId)}.jpg';}else{this.outerHTML=${JSON.stringify(fallbackDiv)};}" />`;
 
     row.innerHTML = `
       ${thumbHTML}
@@ -3061,9 +3062,9 @@ function renderRadioList() {
         <div class="item-sub">${escapeHtmlText(rad.genre || "Live FM")}</div>
       </div>
       <div class="item-actions" style="display:flex; align-items:center; gap:6px;">
-        <button class="mini-btn fav-rad-btn" title="Like Station" style="color:${isLiked ? "#f43f5e" : "#94a3b8"};">${isLiked ? "♥" : "♡"}</button>
-        <button class="mini-btn play-rad-btn" title="Play">${isActive && !radioAudio.paused ? "❚❚" : "▶"}</button>
-        <button class="mini-btn hide-rad-btn" title="Hide Station" style="color:#f87171;">✕</button>
+        <button type="button" class="mini-btn fav-rad-btn" title="Like Station" style="color:${isLiked ? "#f43f5e" : "#94a3b8"};">${isLiked ? "♥" : "♡"}</button>
+        <button type="button" class="mini-btn play-rad-btn" title="Play">${isActive && !radioAudio.paused ? "❚❚" : "▶"}</button>
+        <button type="button" class="mini-btn hide-rad-btn" title="Hide Station" style="color:#f87171;">✕</button>
       </div>
     `;
     row.onclick = () => playRadioAtIndex(idx);
@@ -3071,20 +3072,24 @@ function renderRadioList() {
       e.stopPropagation();
       toggleFavoriteRadio(radKey);
     };
-    row.querySelector(".hide-rad-btn").onclick = e => hideRadioStation(e, radKey);
+    row.querySelector(".hide-rad-btn").onclick = e => {
+      e.stopPropagation();
+      hideRadioStation(e, radKey);
+    };
     box.appendChild(row);
   });
 
-  if (shownCount === 0) {
-    const emptyMsg = document.createElement("div");
-    emptyMsg.className = "muted";
-    emptyMsg.style.cssText = "text-align:center; padding:16px;";
-    emptyMsg.textContent = q ? "No matching station found." : "No radio stations available.";
-    box.appendChild(emptyMsg);
+  if (shown === 0) {
+    const emptyEl = document.createElement("div");
+    emptyEl.className = "muted";
+    emptyEl.style.cssText = "text-align:center; padding:18px;";
+    emptyEl.textContent = q ? "No matching station found." : "No radio stations found.";
+    box.appendChild(emptyEl);
   }
 
   if (state.hiddenRadios.size > 0) {
     const restoreBtn = document.createElement("button");
+    restoreBtn.type = "button";
     restoreBtn.className = "mini-btn";
     restoreBtn.style.cssText = "width:100%; margin-top:10px; padding:10px; border-radius:12px; color:#38bdf8; border:1px dashed rgba(56,189,248,0.4);";
     restoreBtn.textContent = `↺ Restore ${state.hiddenRadios.size} Hidden Station(s)`;
@@ -3188,7 +3193,8 @@ function cleanAlbumName(raw) {
 
 function renderLibrary() {
   const container = document.getElementById("tracksListContainer");
-  const query = document.getElementById("searchInput").value.trim().toLowerCase();
+  if (!container) return;
+  const query = (document.getElementById("searchInput")?.value || "").trim().toLowerCase();
   const backBar = document.getElementById("albumBackBar");
   container.innerHTML = "";
 
@@ -3196,7 +3202,7 @@ function renderLibrary() {
   const activeAlbumName = currentSong ? cleanAlbumName(currentSong.album) : null;
 
   if (state.subTab === "albums" && !state.selectedAlbum && !query) {
-    backBar.classList.add("hidden");
+    backBar?.classList.add("hidden");
     const albumMap = new Map();
     state.songs.forEach(s => {
       const name = cleanAlbumName(s.album);
@@ -3246,10 +3252,11 @@ function renderLibrary() {
   }
 
   if (state.subTab === "albums" && state.selectedAlbum) {
-    backBar.classList.remove("hidden");
-    document.getElementById("activeAlbumTitle").textContent = state.selectedAlbum;
+    backBar?.classList.remove("hidden");
+    const albTitle = document.getElementById("activeAlbumTitle");
+    if (albTitle) albTitle.textContent = state.selectedAlbum;
   } else {
-    backBar.classList.add("hidden");
+    backBar?.classList.add("hidden");
   }
 
   let list = state.songs;
@@ -3737,6 +3744,12 @@ function bindEvents() {
     }
   };
 
+  radioAudio.onwaiting = () => {
+    if (state.isRadioMode && state.radioIndex >= 0) {
+      setRadioStatusBadge("CONNECTING");
+    }
+  };
+
   const reactorToggle = document.getElementById("modeReactorToggle");
   if (reactorToggle) {
     reactorToggle.onchange = () => {
@@ -4102,7 +4115,12 @@ function playNextTrack() {
 
 function switchTab(tabId) {
   document.querySelectorAll(".nav-tab").forEach(b => b.classList.toggle("active", b.dataset.tab === tabId));
-  document.querySelectorAll(".tab-view").forEach(v => v.classList.toggle("active", v.id === tabId));
+  document.querySelectorAll(".tab-view").forEach(v => {
+    const isMatch = v.id === tabId;
+    v.classList.toggle("active", isMatch);
+    v.style.display = isMatch ? "flex" : "none";
+    if (isMatch) v.style.flexDirection = "column";
+  });
   if (tabId === "radioTab") renderRadioList();
   if (tabId === "tracksTab") renderLibrary();
 }
@@ -4175,233 +4193,4 @@ function showToast(text) {
   t.classList.remove("hidden");
   clearTimeout(window._toastTimer);
   window._toastTimer = setTimeout(() => t.classList.add("hidden"), 2200);
-}
-/* ==================== FINAL RADIO BADGE & LIST FIX (END OF APP.JS) ==================== */
-(function () {
-  if (typeof window.escapeHtmlText !== "function") {
-    window.escapeHtmlText = function (str) {
-      return String(str || "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-    };
-  }
-
-  window.setRadioStatusBadge = function (status, subText) {
-    const inlineEl = document.getElementById("radioInlineStatus");
-    const artistEl = document.getElementById("playerArtist");
-    let html = "";
-
-    if (status === "LIVE") {
-      html = `<span class="ad-status-dot ad-dot-live"></span><strong style="color:#4ade80;">LIVE FM</strong>`;
-    } else if (status === "CONNECTING") {
-      html = `<span class="ad-status-dot ad-dot-connecting"></span><strong style="color:#facc15;">CONNECTING</strong>`;
-    } else if (status === "OFFLINE") {
-      html = `<span class="ad-status-dot ad-dot-offline"></span><strong style="color:#f87171;">OFFLINE</strong>${subText ? " • " + window.escapeHtmlText(subText) : ""}`;
-    }
-
-    if (inlineEl) {
-      inlineEl.classList.remove("hidden");
-      inlineEl.style.display = "inline-block";
-      inlineEl.innerHTML = html;
-    }
-    if (artistEl) {
-      artistEl.innerHTML = html;
-    }
-  };
-
-  const origSyncMode = typeof window.syncPlayerModeControls === "function" ? window.syncPlayerModeControls : null;
-  window.syncPlayerModeControls = function (isRadio) {
-    if (origSyncMode) {
-      try { origSyncMode(isRadio); } catch (_) {}
-    }
-    const playerView = document.getElementById("playerTab");
-    if (playerView) playerView.classList.toggle("radio-active-mode", Boolean(isRadio));
-
-    const inlineEl = document.getElementById("radioInlineStatus");
-    if (inlineEl) {
-      inlineEl.classList.toggle("hidden", !isRadio);
-      inlineEl.style.display = isRadio ? "inline-block" : "none";
-      if (!isRadio) inlineEl.innerHTML = "";
-    }
-  };
-
-  window.renderRadioList = function () {
-    const radioSection = document.getElementById("radioTab");
-    if (radioSection) {
-      radioSection.style.minHeight = "0";
-      radioSection.style.flex = "1 1 auto";
-    }
-
-    const box = document.getElementById("radioListContainer");
-    if (!box) return;
-
-    const searchEl = document.getElementById("radioSearchInput");
-    const q = (searchEl && searchEl.value ? searchEl.value : "").toLowerCase().trim();
-
-    const baseList = (typeof state !== "undefined" && Array.isArray(state.radios) && state.radios.length)
-      ? state.radios
-      : (typeof DEFAULT_RADIOS !== "undefined" ? DEFAULT_RADIOS : []);
-
-    const hiddenSet = (typeof state !== "undefined" && state.hiddenRadios) ? state.hiddenRadios : new Set();
-    const favSet = (typeof state !== "undefined" && state.favoriteRadios) ? state.favoriteRadios : new Set();
-
-    const visible = baseList.filter(r => !hiddenSet.has(r.id || r.name));
-    const favFirst = [];
-    const rest = [];
-    visible.forEach(r => {
-      const key = r.id || r.name;
-      if (favSet.has(key)) favFirst.push(r);
-      else rest.push(r);
-    });
-    const list = [...favFirst, ...rest];
-
-    const countBadge = document.getElementById("radioCountBadge");
-    if (countBadge) countBadge.textContent = `${list.length} Stations`;
-
-    box.innerHTML = "";
-    let shown = 0;
-
-    list.forEach((rad, idx) => {
-      const stream = String(rad.streamUrl || rad.url || "").trim();
-      if (!stream) return;
-      if (q && !String(rad.name || "").toLowerCase().includes(q) && !String(rad.genre || "").toLowerCase().includes(q)) return;
-
-      shown++;
-      const isActive = Boolean(typeof state !== "undefined" && state.isRadioMode && state.radioIndex === idx);
-      const radKey = rad.id || rad.name;
-      const isLiked = favSet.has(radKey);
-      const baseId = rad.id === "rad_23" ? "rad_22" : rad.id;
-      const thumb = String(rad.logoUrl || `radio-thumbs/${baseId}.webp`).trim();
-
-      const row = document.createElement("div");
-      row.className = "track-item" + (isActive ? " now-active" : "");
-      row.style.cssText = `
-        display:flex; justify-content:space-between; align-items:center; gap:12px;
-        padding:10px 14px; border-radius:14px; cursor:pointer;
-        background:${isActive ? "rgba(168,85,247,0.18)" : isLiked ? "rgba(244,63,94,0.08)" : "rgba(255,255,255,0.04)"};
-        border:1px solid ${isActive ? "#a855f7" : isLiked ? "rgba(244,63,94,0.35)" : "rgba(255,255,255,0.08)"};
-      `;
-
-      const fallbackDiv = `<div style="width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,#7c3aed,#0d9488);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">📻</div>`;
-      const thumbHTML = `<img src="${window.escapeHtmlText(thumb)}" alt="" style="width:44px; height:44px; border-radius:10px; object-fit:cover; flex-shrink:0; background:#1e293b;" onerror="if(!this.dataset.step){this.dataset.step='1';this.src='radio-thumbs/${window.escapeHtmlText(baseId)}.png';}else if(this.dataset.step==='1'){this.dataset.step='2';this.src='radio-thumbs/${window.escapeHtmlText(baseId)}.jpg';}else{this.outerHTML=${JSON.stringify(fallbackDiv)};}" />`;
-
-      row.innerHTML = `
-        ${thumbHTML}
-        <div class="item-info" style="flex:1; min-width:0;">
-          <div class="item-title" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${window.escapeHtmlText(rad.name)}</div>
-          <div class="item-sub">${window.escapeHtmlText(rad.genre || "Live FM")}</div>
-        </div>
-        <div class="item-actions" style="display:flex; align-items:center; gap:6px;">
-          <button type="button" class="mini-btn fav-rad-btn" title="Like Station" style="color:${isLiked ? "#f43f5e" : "#94a3b8"};">${isLiked ? "♥" : "♡"}</button>
-          <button type="button" class="mini-btn play-rad-btn" title="Play">${isActive && typeof radioAudio !== "undefined" && !radioAudio.paused ? "❚❚" : "▶"}</button>
-          <button type="button" class="mini-btn hide-rad-btn" title="Hide Station" style="color:#f87171;">✕</button>
-        </div>
-      `;
-
-      row.onclick = () => {
-        if (typeof playRadioAtIndex === "function") playRadioAtIndex(idx);
-      };
-      row.querySelector(".fav-rad-btn").onclick = e => {
-        e.stopPropagation();
-        if (typeof toggleFavoriteRadio === "function") toggleFavoriteRadio(radKey);
-      };
-      row.querySelector(".hide-rad-btn").onclick = e => {
-        e.stopPropagation();
-        if (typeof hideRadioStation === "function") hideRadioStation(e, radKey);
-      };
-
-      box.appendChild(row);
-    });
-
-    if (shown === 0) {
-      const emptyEl = document.createElement("div");
-      emptyEl.className = "muted";
-      emptyEl.style.cssText = "text-align:center; padding:18px;";
-      emptyEl.textContent = q ? "No matching station found." : "No radio stations found.";
-      box.appendChild(emptyEl);
-    }
-
-    if (hiddenSet.size > 0) {
-      const restoreBtn = document.createElement("button");
-      restoreBtn.type = "button";
-      restoreBtn.className = "mini-btn";
-      restoreBtn.style.cssText = "width:100%; margin-top:10px; padding:10px; border-radius:12px; color:#38bdf8; border:1px dashed rgba(56,189,248,0.4);";
-      restoreBtn.textContent = `↺ Restore ${hiddenSet.size} Hidden Station(s)`;
-      restoreBtn.onclick = () => {
-        if (typeof restoreHiddenRadios === "function") restoreHiddenRadios();
-      };
-      box.appendChild(restoreBtn);
-    }
-  };
-
-  window.switchTab = function (tabId) {
-    document.querySelectorAll(".nav-tab").forEach(b => b.classList.toggle("active", b.dataset.tab === tabId));
-    document.querySelectorAll(".tab-view").forEach(v => {
-      const isMatch = v.id === tabId;
-      v.classList.toggle("active", isMatch);
-      v.style.display = isMatch ? "flex" : "none";
-      if (isMatch) v.style.flexDirection = "column";
-    });
-    if (tabId === "radioTab") window.renderRadioList();
-    if (tabId === "tracksTab" && typeof renderLibrary === "function") renderLibrary();
-  };
-
-  if (typeof radioAudio !== "undefined") {
-    radioAudio.addEventListener("playing", () => {
-      if (typeof state !== "undefined" && state.isRadioMode) {
-        window.setRadioStatusBadge("LIVE");
-      }
-    });
-    radioAudio.addEventListener("waiting", () => {
-      if (typeof state !== "undefined" && state.isRadioMode) {
-        window.setRadioStatusBadge("CONNECTING");
-      }
-    });
-  }
-
-  document.addEventListener("DOMContentLoaded", () => {
-    setTimeout(() => {
-      window.renderRadioList();
-      if (typeof state !== "undefined" && state.isRadioMode) {
-        window.syncPlayerModeControls(true);
-        window.setRadioStatusBadge(typeof radioAudio !== "undefined" && !radioAudio.paused ? "LIVE" : "CONNECTING");
-      }
-    }, 150);
-  });
-})();
-window.renderRadioList = function () {
-  const box = document.getElementById("radioListContainer");
-  if (!box) return;
-
-  const q = (document.getElementById("radioSearchInput")?.value || "").toLowerCase().trim();
-  const base = (typeof state !== "undefined" && Array.isArray(state.radios) && state.radios.length)
-    ? state.radios
-    : (typeof DEFAULT_RADIOS !== "undefined" ? DEFAULT_RADIOS : []);
-
-  const badge = document.getElementById("radioCountBadge");
-  if (badge) badge.textContent = `${base.length} Stations`;
-
-  const filtered = base.filter(r => {
-    if (!r || !(r.streamUrl || r.url)) return false;
-    if (!q) return true;
-    return String(r.name || "").toLowerCase().includes(q) || String(r.genre || "").toLowerCase().includes(q);
-  });
-
-  box.innerHTML = filtered.map((r, i) => `
-    <div class="track-item" onclick="if(typeof playRadioAtIndex==='function') playRadioAtIndex(${i})" style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.08);cursor:pointer;">
-      <div class="item-info" style="flex:1;min-width:0;">
-        <div class="item-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${String(r.name || "FM Station")}</div>
-        <div class="item-sub">${String(r.genre || "Live FM")}</div>
-      </div>
-      <button type="button" class="mini-btn">▶</button>
-    </div>
-  `).join("") || `<div class="muted" style="text-align:center;padding:16px;">No stations found</div>`;
-};
-
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", () => setTimeout(window.renderRadioList, 100));
-} else {
-  setTimeout(window.renderRadioList, 100);
 }
