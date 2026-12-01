@@ -1198,3 +1198,61 @@ header nav button,
   padding-top: 0;
   margin-top: -2px;
 }
+/* Radio tab & list scroll fix */
+#radioTab.active {
+  display: flex !important;
+  flex-direction: column !important;
+  max-height: calc(100dvh - 110px);
+  overflow: hidden !important;
+}
+
+#radioListContainer {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  max-height: 100% !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 24px;
+}
+
+/* Mute --- [dot] LIVE FM / CONNECTING / OFFLINE --- Like */
+.radio-inline-status {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.ad-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink:0;
+}
+
+.ad-dot-live {
+  background: #4ade80;
+  box-shadow: 0 0 8px #4ade80, 0 0 16px rgba(74, 222, 128, 0.85);
+  animation: adLivePulse 1.4s infinite ease-in-out;
+}
+
+.ad-dot-connecting {
+  background: #facc15;
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.7);
+}
+
+.ad-dot-offline {
+  background: #f87171;
+  box-shadow: 0 0 8px rgba(248, 113, 113, 0.7);
+}
+
+@keyframes adLivePulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.35); opacity: 0.65; }
+}
