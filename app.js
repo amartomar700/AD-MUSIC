@@ -2901,11 +2901,11 @@ function setRadioStatusBadge(status, subText = "") {
   if (!artistEl) return;
 
   if (status === "LIVE") {
-    artistEl.innerHTML = `<span class="ad-status-dot ad-dot-live"></span><strong style="color:#4ade80;">LIVE FM</strong> • ${subText}`;
+    artistEl.innerHTML = `<span class="ad-status-dot ad-dot-live"></span><strong style="color:#4ade80;">LIVE FM</strong>`;
   } else if (status === "CONNECTING") {
-    artistEl.innerHTML = `<span class="ad-status-dot ad-dot-connecting"></span><strong style="color:#facc15;">CONNECTING</strong> • ${subText}`;
+    artistEl.innerHTML = `<span class="ad-status-dot ad-dot-connecting"></span><strong style="color:#facc15;">CONNECTING</strong>`;
   } else if (status === "OFFLINE") {
-    artistEl.innerHTML = `<span class="ad-status-dot ad-dot-offline"></span><strong style="color:#f87171;">OFFLINE</strong> • ${subText}`;
+    artistEl.innerHTML = `<span class="ad-status-dot ad-dot-offline"></span><strong style="color:#f87171;">OFFLINE</strong>${subText ? " • " + subText : ""}`;
   }
 }
 
@@ -3066,20 +3066,11 @@ async function playRadioAtIndex(idx, isAutoSkip = false) {
   document.getElementById("playerTitle").textContent = rad.name;
   setRadioStatusBadge("CONNECTING", rad.genre || "Radio");
 
-  let infoBanner = document.getElementById("radioInfoBanner");
-  if (!infoBanner) {
-    infoBanner = document.createElement("div");
-    infoBanner.id = "radioInfoBanner";
-    infoBanner.style.cssText = `
-      margin: 8px auto 2px; max-width: 92%; padding: 6px 12px;
-      border-radius: 10px; font-size: 11.5px; line-height: 1.4;
-      color: #cbd5e1; background: rgba(168, 85, 247, 0.12);
-      border: 1px solid rgba(168, 85, 247, 0.28); text-align: center;
-    `;
-    document.getElementById("playerArtist").insertAdjacentElement("afterend", infoBanner);
+const infoBanner = document.getElementById("radioInfoBanner");
+  if (infoBanner) {
+    infoBanner.textContent = "";
+    infoBanner.style.display = "none";
   }
-  infoBanner.textContent = rad.info || `${rad.genre || "Live FM"} • Streaming Live`;
-  infoBanner.style.display = "block";
 
   const baseId = rad.id === "rad_23" ? "rad_22" : rad.id;
   updateCoverDisplay({
@@ -3533,9 +3524,7 @@ function bindEvents() {
     clearTimeout(window._radioLoadTimer);
     state.radioSkipCount = 0;
     if (state.isRadioMode && state.radioIndex >= 0) {
-      const list = getVisibleRadios();
-      const rad = list[state.radioIndex];
-      if (rad) setRadioStatusBadge("LIVE", rad.genre || "Radio");
+      setRadioStatusBadge("LIVE");
       setPlayingState(true);
     }
   };
