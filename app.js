@@ -1,3 +1,9 @@
+window.addEventListener("error", function (e) {
+  const box = document.createElement("div");
+  box.style.cssText = "position:fixed;left:8px;right:8px;bottom:8px;z-index:100000;background:#7f1d1d;color:#fff;padding:10px 12px;border-radius:10px;font-size:12px;font-family:monospace;border:1px solid #fca5a5;";
+  box.textContent = "JS ERROR: " + (e.message || "Unknown") + " @ line " + (e.lineno || "?");
+  document.body.appendChild(box);
+});
 /**
  * AD Music PWA — Complete Engine v7.2.1 (Clean Single-File Release)
  * Updates included:
