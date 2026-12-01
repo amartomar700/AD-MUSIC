@@ -3003,9 +3003,14 @@ function renderRadioList() {
   if (countBadge) countBadge.textContent = `${list.length} Stations`;
 
   box.innerHTML = "";
+  let shownCount = 0;
+
   list.forEach((rad, idx) => {
+    const stream = (rad.streamUrl || rad.url || "").trim();
+    if (!stream) return;
     if (q && !rad.name.toLowerCase().includes(q) && !(rad.genre || "").toLowerCase().includes(q)) return;
 
+    shownCount++;
     const isActive = state.isRadioMode && state.radioIndex === idx;
     const radKey = rad.id || rad.name;
     const isLiked = state.favoriteRadios.has(radKey);
@@ -3043,6 +3048,14 @@ function renderRadioList() {
     row.querySelector(".hide-rad-btn").onclick = e => hideRadioStation(e, radKey);
     box.appendChild(row);
   });
+
+  if (shownCount === 0) {
+    const emptyMsg = document.createElement("div");
+    emptyMsg.className = "muted";
+    emptyMsg.style.cssText = "text-align:center; padding:16px;";
+    emptyMsg.textContent = q ? "No matching station found." : "No radio stations available.";
+    box.appendChild(emptyMsg);
+  }
 
   if (state.hiddenRadios.size > 0) {
     const restoreBtn = document.createElement("button");
@@ -4064,6 +4077,8 @@ function playNextTrack() {
 function switchTab(tabId) {
   document.querySelectorAll(".nav-tab").forEach(b => b.classList.toggle("active", b.dataset.tab === tabId));
   document.querySelectorAll(".tab-view").forEach(v => v.classList.toggle("active", v.id === tabId));
+  if (tabId === "radioTab") renderRadioList();
+  if (tabId === "tracksTab") renderLibrary();
 }
 
 function renderProfile() {
