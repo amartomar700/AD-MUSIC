@@ -1,5 +1,5 @@
 /**
- * AD Music PWA — Complete Engine v7.1.9 (Clean Single-File Release)
+ * AD Music PWA — Complete Engine v7.2.0 (Clean Single-File Release)
  * Updates included:
  * 1. Always shows all 36 Radio Stations in Radio Tab (independent of Music language filter) + Liked Radio stations pinned to top.
  * 2. Radio Mode Clean Controls: Hides Boost (100-200%), Repeat, Shuffle, Download & -10s/+10s in Radio mode; keeps only single 0-100% Volume & Favorite (♥).
