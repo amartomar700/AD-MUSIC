@@ -1,4 +1,4 @@
-const CACHE_NAME = "admusic-pwa-v7.4.2";
+const CACHE_NAME = "admusic-pwa-v7.4.3";
 const OFFLINE_AUDIO_CACHE = "admusic-offline-v1";
 
 const CORE_ASSETS = [
