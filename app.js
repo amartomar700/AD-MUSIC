@@ -1,5 +1,5 @@
 /**
- * AD Music PWA — Complete Engine v7.3.1 (Clean Single-File Release)
+ * AD Music PWA — Complete Engine v7.4.1 (Clean Single-File Release)
  */
 
 const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbwSr-j8h-BR8mgzU2c-9K0yuLokz7qcTAV8uxsW3ih8XLOADPCamdIg6OxIt7sNsZqQ/exec";
@@ -31,42 +31,42 @@ const TAG_CAT_MAP = {
 };
 
 const DEFAULT_RADIOS = [
-  { id: "rad_1", name: "Radio City Hindi", lang: "Hindi", genre: "Bollywood • 96 Kbps", streamUrl: "https://stream.zeno.fm/9phrkb1e3v8uv", info: "Non-stop Bollywood", active: true },
-  { id: "rad_2", name: "Radio Mirchi 98.3 FM", lang: "Hindi", genre: "98.3 FM • Bollywood Hits", streamUrl: "https://stream.zeno.fm/wgaznsmt92quv", info: "Mirchi Bollywood", active: true },
-  { id: "rad_3", name: "Ishq FM", lang: "Hindi", genre: "104.8 FM • Romantic Bollywood", streamUrl: "https://drive.uber.radio/uber/bollywoodlove/icecast.audio", active: true },
-  { id: "rad_4", name: "AIR FM Rainbow Delhi", lang: "Hindi", genre: "107.1 FM • Pop & Classics", streamUrl: "https://radioindia.net/in/fmrainbowdelhi/icecast.audio", info: "Hindi, English & regional", active: true },
-  { id: "rad_5", name: "AIR FM Gold Delhi", lang: "Hindi", genre: "100.1 FM • Retro & News", streamUrl: "https://new.radiosolo.ru/in/fmgolddelhi/icecast.audio", info: "Old Bollywood", active: true },
-  { id: "rad_6", name: "90s Bollywood Retro", lang: "Hindi", genre: "Web Radio • 90s Evergreen", streamUrl: "https://stream.zeno.fm/f3wvbbqmdg8uv", info: "Golden Era 90s", active: true },
-  { id: "rad_7", name: "Red FM 93.5", lang: "Hindi", genre: "93.5 FM • 64 Kbps", streamUrl: "https://stream.zeno.fm/0r0xa792kwzuv", info: "Superhits Bollywood", active: true },
-  { id: "rad_8", name: "Bangla Live FM", lang: "Bengali", genre: "Web Radio • Bengali Hits", streamUrl: "https://stream.zeno.fm/dbstwo3dvhhtv", info: "Non-stop Bengali", active: true },
-  { id: "rad_9", name: "Radio City Tamil", lang: "South", genre: "Web Radio • Tamil 64 Kbps", streamUrl: "https://radios.crabdance.com:8002/5", info: "Radio City Tamil", active: true },
-  { id: "rad_10", name: "Suryan FM 93.5", lang: "South", genre: "93.5 FM • Tamil & Folk", streamUrl: "https://radios.crabdance.com:8002/2", info: "top Tamil", active: true },
-  { id: "rad_11", name: "94.3 Club FM", lang: "South", genre: "94.3 FM • Malayalam", streamUrl: "https://strw3.openstream.co/1452", info: "Kerala's No.1 FM", active: true },
-  { id: "rad_12", name: "Mohammed Rafi Radio", lang: "Hindi", genre: "Web Radio • Retro Legend", streamUrl: "https://stream.zeno.fm/2xx62x8ztm0uv", info: "Mohammed Rafi", active: true },
-  { id: "rad_13", name: "Kishore Kumar Radio", lang: "Hindi", genre: "Web Radio • Retro Legend", streamUrl: "https://stream.zeno.fm/0ghtfp8ztm0uv", info: "hits of Kishore", active: true },
-  { id: "rad_14", name: "Radio Lata Mangeshkar", lang: "Hindi", genre: "Web Radio • 128 Kbps", streamUrl: "https://stream.zeno.fm/87xam8pf7tzuv", info: "Lata Didi.", active: true },
-  { id: "rad_15", name: "Hits Of Bollywood", lang: "Hindi", genre: "Web Radio • 128 Kbps", streamUrl: "https://stream.zeno.fm/a2gyqzwpwfeuv", info: " Hindi cinema songs.", active: true },
-  { id: "rad_16", name: "New Hits of Bollywood", lang: "Hindi", genre: "Web Radio • 128 Kbps", streamUrl: "https://stream.zeno.fm/rqqps6cbe3quv", info: "Bollywood latest", active: true },
-  { id: "rad_17", name: "Radio Hungama Evergreen Bollywood", lang: "Hindi", genre: "Web Radio • 96 Kbps", streamUrl: "https://server.mixify.in:8010/radio.mp3", info: "Hindi hits.", active: true },
-  { id: "rad_18", name: "Non Stop Hindi Radio", lang: "Hindi", genre: "Web Radio • 64 Kbps", streamUrl: "https://s5.voscast.com:8217/stream", info: "Bollywood hits.", active: true },
-  { id: "rad_19", name: "Radio Hungama 90s Once Again", lang: "Hindi", genre: "Web Radio • 96 Kbps", streamUrl: "https://stream.zeno.fm/rm4i9pdex3cuv", info: "90s Bollywood", active: true },
-  { id: "rad_20", name: "Radio Retro Bollywood", lang: "Hindi", genre: "Web Radio • 128 Kbps", streamUrl: "https://stream.zeno.fm/g372rxef798uv", info: "80s, 90s & 2000s", active: true },
-  { id: "rad_21", name: "Bollywood Radio and Beyond", lang: "Hindi", genre: "Web Radio • 128 Kbps", streamUrl: "https://s6.yesstreaming.net/proxy/john1237?mp=/live", info: "Hindi hits", active: true },
-  { id: "rad_22", name: "Hindi Desi Bollywood Evergreen Hits", lang: "Hindi", genre: "Web Radio • Desi Classics", streamUrl: "https://cast2.asurahosting.com/proxy/hindides/stream", info: "Non-stop desi", active: true },
-  { id: "rad_23", name: "Hindi Desi Bollywood Evergreen Hits - Ch 2", lang: "Hindi", genre: "Web Radio • Desi Classics", streamUrl: "https://eu1.reliastream.com/proxy/hindi?mp=/stream", info: "Hindi cinema.", active: true },
-  { id: "rad_24", name: "Telugu NRI Radio", lang: "South", genre: "Web Radio • Tollywood", streamUrl: "https://cast5.asurahosting.com:2199/proxy/telugunr?mp=/stream", info: "Telugu • Tollywood", active: true },
-  { id: "rad_25", name: "Kiss FM", lang: "English", genre: "Web Radio • English & Pop", streamUrl: "https://srv02.onlineradio.voaplus.com/kissfm", info: "Top English", active: true },
-  { id: "rad_26", name: "Gold FM Live", lang: "English", genre: "93.0 FM • 96 Kbps", streamUrl: "https://radio.lotustechnologieslk.net:2020/stream/goldfmgarden", info: "Classic English", active: true },
-  { id: "rad_27", name: "Radio Namkin", lang: "Hindi", genre: "Web Radio • 128 Kbps", streamUrl: "https://stream-19.zeno.fm/84h7fsbaqv5tv", info: "Bollywood melodies.", active: true },
-  { id: "rad_28", name: "Radio Olive Retro", lang: "Hindi", genre: "106.3 FM • Bollywood Retro", streamUrl: "https://playerservices.streamtheworld.com/api/livestream-redirect/RADIO_OLIVE_RETRO_S03AAC.aac", info: "retro Hindi tracks.", active: true },
-  { id: "rad_29", name: "Hindvani", lang: "Hindi", genre: "91.5 FM • Hindi & Community", streamUrl: "https://edge.iono.fm/xice/129_medium.aac", info: "Bollywood music", active: true },
-  { id: "rad_30", name: "Radio Beat Retro", lang: "South", genre: "Web Radio • Tamil Retro", streamUrl: "https://listen.openstream.co/4732/audio", info: "Tamil Classics", active: true },
-  { id: "rad_31", name: "Mirchi SA", lang: "Hindi", genre: "Web Radio • Bollywood & Pop", streamUrl: "https://vm65162.streamerr.co/listen/mirchi/radio.mp3", info: "Bollywood hits", active: true },
-  { id: "rad_32", name: "Megazone South", lang: "South", genre: "Web Radio • Bollywood & Tamil", streamUrl: "https://vm65162.streamerr.co/listen/megazone_south/radio.mp3", info: "Tamil & Bollywood", active: true },
-  { id: "rad_33", name: "CINA Radio 1650 AM", lang: "Punjabi", genre: "88.9 FM / 1650 AM • Punjabi & Hindi", streamUrl: "https://ice8.securenetsystems.net/CINA", info: "Punjabi, Hindi & Bengali", active: true },
-  { id: "rad_34", name: "Janvani 90.8 FM", lang: "South", genre: "90.8 FM • Malayalam Community", streamUrl: "https://radiosavre.com:8060/radio.mp3", info: "Malayalam music.", active: true },
-  { id: "rad_35", name: "Humm FM", lang: "Hindi", genre: "104.2 FM / 702 AM • Bollywood", streamUrl: "https://digitalstreams.mediaworks.nz/humm_net_icy", info: "Non-stop Bollywood", active: true },
-  { id: "rad_36", name: "Ente Radio", lang: "South", genre: "91.2 FM • Malayalam Community", streamUrl: "https://cast1.my-control-panel.com/proxy/enteradio/stream", info: "Malayalam music", active: true }
+  { id: "rad_1", name: "Radio City Hindi", lang: "Hindi", genre: "Bollywood • 96 Kbps", streamUrl: "https://stream.zeno.fm/9phrkb1e3v8uv", info: "", active: true },
+  { id: "rad_2", name: "Radio Mirchi 98.3 FM", lang: "Hindi", genre: "98.3 FM • Bollywood Hits", streamUrl: "https://stream.zeno.fm/wgaznsmt92quv", info: "", active: true },
+  { id: "rad_3", name: "Ishq FM", lang: "Hindi", genre: "104.8 FM • Romantic Bollywood", streamUrl: "https://drive.uber.radio/uber/bollywoodlove/icecast.audio", info: "", active: true },
+  { id: "rad_4", name: "AIR FM Rainbow Delhi", lang: "Hindi", genre: "107.1 FM • Pop & Classics", streamUrl: "https://radioindia.net/in/fmrainbowdelhi/icecast.audio", info: "", active: true },
+  { id: "rad_5", name: "AIR FM Gold Delhi", lang: "Hindi", genre: "100.1 FM • Retro & News", streamUrl: "https://new.radiosolo.ru/in/fmgolddelhi/icecast.audio", info: "", active: true },
+  { id: "rad_6", name: "90s Bollywood Retro", lang: "Hindi", genre: "Web Radio • 90s Evergreen", streamUrl: "https://stream.zeno.fm/f3wvbbqmdg8uv", info: "", active: true },
+  { id: "rad_7", name: "Red FM 93.5", lang: "Hindi", genre: "93.5 FM • 64 Kbps", streamUrl: "https://stream.zeno.fm/0r0xa792kwzuv", info: "", active: true },
+  { id: "rad_8", name: "Bangla Live FM", lang: "Bengali", genre: "Web Radio • Bengali Hits", streamUrl: "https://stream.zeno.fm/dbstwo3dvhhtv", info: "", active: true },
+  { id: "rad_9", name: "Radio City Tamil", lang: "South", genre: "Web Radio • Tamil 64 Kbps", streamUrl: "https://radios.crabdance.com:8002/5", info: "", active: true },
+  { id: "rad_10", name: "Suryan FM 93.5", lang: "South", genre: "93.5 FM • Tamil & Folk", streamUrl: "https://radios.crabdance.com:8002/2", info: "", active: true },
+  { id: "rad_11", name: "94.3 Club FM", lang: "South", genre: "94.3 FM • Malayalam", streamUrl: "https://strw3.openstream.co/1452", info: "", active: true },
+  { id: "rad_12", name: "Mohammed Rafi Radio", lang: "Hindi", genre: "Web Radio • Retro Legend", streamUrl: "https://stream.zeno.fm/2xx62x8ztm0uv", info: "", active: true },
+  { id: "rad_13", name: "Kishore Kumar Radio", lang: "Hindi", genre: "Web Radio • Retro Legend", streamUrl: "https://stream.zeno.fm/0ghtfp8ztm0uv", info: "", active: true },
+  { id: "rad_14", name: "Radio Lata Mangeshkar", lang: "Hindi", genre: "Web Radio • 128 Kbps", streamUrl: "https://stream.zeno.fm/87xam8pf7tzuv", info: "", active: true },
+  { id: "rad_15", name: "Hits Of Bollywood", lang: "Hindi", genre: "Web Radio • 128 Kbps", streamUrl: "https://stream.zeno.fm/a2gyqzwpwfeuv", info: "", active: true },
+  { id: "rad_16", name: "New Hits of Bollywood", lang: "Hindi", genre: "Web Radio • 128 Kbps", streamUrl: "https://stream.zeno.fm/rqqps6cbe3quv", info: "", active: true },
+  { id: "rad_17", name: "Radio Hungama Evergreen Bollywood", lang: "Hindi", genre: "Web Radio • 96 Kbps", streamUrl: "https://server.mixify.in:8010/radio.mp3", info: "", active: true },
+  { id: "rad_18", name: "Non Stop Hindi Radio", lang: "Hindi", genre: "Web Radio • 64 Kbps", streamUrl: "https://s5.voscast.com:8217/stream", info: "", active: true },
+  { id: "rad_19", name: "Radio Hungama 90s Once Again", lang: "Hindi", genre: "Web Radio • 96 Kbps", streamUrl: "https://stream.zeno.fm/rm4i9pdex3cuv", info: "", active: true },
+  { id: "rad_20", name: "Radio Retro Bollywood", lang: "Hindi", genre: "Web Radio • 128 Kbps", streamUrl: "https://stream.zeno.fm/g372rxef798uv", info: "", active: true },
+  { id: "rad_21", name: "Bollywood Radio and Beyond", lang: "Hindi", genre: "Web Radio • 128 Kbps", streamUrl: "https://s6.yesstreaming.net/proxy/john1237?mp=/live", info: "", active: true },
+  { id: "rad_22", name: "Hindi Desi Bollywood Evergreen Hits", lang: "Hindi", genre: "Web Radio • Desi Classics", streamUrl: "https://cast2.asurahosting.com/proxy/hindides/stream", info: "", active: true },
+  { id: "rad_23", name: "Hindi Desi Bollywood Evergreen Hits - Ch 2", lang: "Hindi", genre: "Web Radio • Desi Classics", streamUrl: "https://eu1.reliastream.com/proxy/hindi?mp=/stream", info: "", active: true },
+  { id: "rad_24", name: "Telugu NRI Radio", lang: "South", genre: "Web Radio • Tollywood", streamUrl: "https://cast5.asurahosting.com:2199/proxy/telugunr?mp=/stream", info: "", active: true },
+  { id: "rad_25", name: "Kiss FM", lang: "English", genre: "Web Radio • English & Pop", streamUrl: "https://srv02.onlineradio.voaplus.com/kissfm", info: "", active: true },
+  { id: "rad_26", name: "Gold FM Live", lang: "English", genre: "93.0 FM • 96 Kbps", streamUrl: "https://radio.lotustechnologieslk.net:2020/stream/goldfmgarden", info: "", active: true },
+  { id: "rad_27", name: "Radio Namkin", lang: "Hindi", genre: "Web Radio • 128 Kbps", streamUrl: "https://stream-19.zeno.fm/84h7fsbaqv5tv", info: "", active: true },
+  { id: "rad_28", name: "Radio Olive Retro", lang: "Hindi", genre: "106.3 FM • Bollywood Retro", streamUrl: "https://playerservices.streamtheworld.com/api/livestream-redirect/RADIO_OLIVE_RETRO_S03AAC.aac", info: "", active: true },
+  { id: "rad_29", name: "Hindvani", lang: "Hindi", genre: "91.5 FM • Hindi & Community", streamUrl: "https://edge.iono.fm/xice/129_medium.aac", info: "", active: true },
+  { id: "rad_30", name: "Radio Beat Retro", lang: "South", genre: "Web Radio • Tamil Retro", streamUrl: "https://listen.openstream.co/4732/audio", info: "", active: true },
+  { id: "rad_31", name: "Mirchi SA", lang: "Hindi", genre: "Web Radio • Bollywood & Pop", streamUrl: "https://vm65162.streamerr.co/listen/mirchi/radio.mp3", info: "", active: true },
+  { id: "rad_32", name: "Megazone South", lang: "South", genre: "Web Radio • Bollywood & Tamil", streamUrl: "https://vm65162.streamerr.co/listen/megazone_south/radio.mp3", info: "", active: true },
+  { id: "rad_33", name: "CINA Radio 1650 AM", lang: "Punjabi", genre: "88.9 FM / 1650 AM", streamUrl: "https://ice8.securenetsystems.net/CINA", info: "", active: true },
+  { id: "rad_34", name: "Janvani 90.8 FM", lang: "South", genre: "90.8 FM • Community", streamUrl: "https://radiosavre.com:8060/radio.mp3", info: "", active: true },
+  { id: "rad_35", name: "Humm FM", lang: "Hindi", genre: "104.2 FM / 702 AM • Bollywood", streamUrl: "https://digitalstreams.mediaworks.nz/humm_net_icy", info: "", active: true },
+  { id: "rad_36", name: "Ente Radio", lang: "South", genre: "91.2 FM • Community", streamUrl: "https://cast1.my-control-panel.com/proxy/enteradio/stream", info: "", active: true }
 ];
 
 const DB_NAME = "admusic_offline_db";
@@ -84,8 +84,17 @@ let sleepInterval = null;
 let sleepEndTime = 0;
 let visCanvas, visCtx, visAnimId, visPhase = 0;
 let delayNode, feedbackGain, wetGain, splitter, merger, sideDelayL, sideDelayR, stereoWetGain;
+let adminUsersCache = [];
 
 const recentAutoDjHistory = [];
+
+function escapeHtmlText(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
 
 function getDeviceId() {
   let devId = localStorage.getItem("admusic_device_id");
@@ -900,7 +909,7 @@ function showBroadcastModal() {
       ${b && b.message ? `
         <div style="background:rgba(20,184,166,0.08); border:1px solid rgba(20,184,166,0.25); border-radius:12px; padding:14px; margin-bottom:16px;">
           <div style="font-size:11px; color:#14b8a6; font-weight:600; margin-bottom:6px;">From AD Music Admin ${timeLabel ? "• " + timeLabel : ""}</div>
-          <div style="font-size:13.5px; color:#f1f5f9; line-height:1.6; white-space:pre-wrap;">${b.message}</div>
+          <div style="font-size:13.5px; color:#f1f5f9; line-height:1.6; white-space:pre-wrap;">${escapeHtmlText(b.message)}</div>
         </div>
       ` : `
         <div style="text-align:center; padding:24px 12px; color:#94a3b8; font-size:13px;">
@@ -1009,7 +1018,7 @@ function injectAdminBroadcastBox() {
     <div style="font-size:12px; font-weight:700; color:#14b8a6; margin-bottom:6px;">📢 Broadcast Message to All Users</div>
     <textarea id="adminBroadcastInput" rows="2" placeholder="Sabhi users ke liye message likhein (khaali chhod kar Send dabane se purana message hat jayega)..."
       style="width:100%; box-sizing:border-box; padding:8px 10px; border-radius:8px; border:1px solid rgba(255,255,255,0.15);
-      background:#060d1a; color:#f8fafc; font-size:12px; margin-bottom:8px; resize:vertical;">${state.broadcast?.message || ""}</textarea>
+      background:#060d1a; color:#f8fafc; font-size:12px; margin-bottom:8px; resize:vertical;">${escapeHtmlText(state.broadcast?.message || "")}</textarea>
     <button id="sendBroadcastBtn" type="button" class="btn-primary full-w">Send Broadcast</button>
   `;
 
@@ -2096,7 +2105,7 @@ function openRingtoneCutterModal() {
         <button id="closeRtModal" style="background:rgba(255,255,255,0.1);border:none;color:#fff;width:28px;height:28px;border-radius:50%;cursor:pointer;">✕</button>
       </div>
       <div style="font-size:12.5px;color:#38bdf8;font-weight:600;margin-bottom:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-        🎵 ${song.title}
+        🎵 ${escapeHtmlText(song.title)}
       </div>
 
       <div style="margin-bottom:12px;">
@@ -2507,7 +2516,7 @@ function updateLockScreenMetadata() {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: rad ? rad.name : "Live FM Radio",
         artist: "AD Music • Live Radio",
-        album: rad?.lang || "FM Stream",
+        album: "FM Stream",
         artwork: [{ src: rad?.logoUrl || "logo.png", sizes: "512x512", type: "image/png" }]
       });
     } else {
@@ -2828,10 +2837,13 @@ async function playSongAtIndex(idx) {
   const song = state.songs[idx];
 
   document.getElementById("playerTitle").textContent = song.title;
-  document.getElementById("playerArtist").innerHTML = `<span class="ad-status-dot ad-dot-connecting"></span><strong style="color:#facc15;">CONNECTING</strong> • ${cleanAlbumName(song.album)}`;
+  document.getElementById("playerArtist").innerHTML = `<span class="ad-status-dot ad-dot-connecting"></span><strong style="color:#facc15;">CONNECTING</strong> • ${escapeHtmlText(cleanAlbumName(song.album))}`;
 
   const infoBanner = document.getElementById("radioInfoBanner");
-  if (infoBanner) infoBanner.style.display = "none";
+  if (infoBanner) {
+    infoBanner.textContent = "";
+    infoBanner.style.display = "none";
+  }
 
   updateCoverDisplay(song);
   updateUtilityStates(song);
@@ -2847,7 +2859,7 @@ async function playSongAtIndex(idx) {
       hardStopMusic();
       return;
     }
-    document.getElementById("playerArtist").innerHTML = `<span class="ad-status-dot ad-dot-live"></span><strong style="color:#4ade80;">PLAYER READY</strong> • ${song.artist} • ${cleanAlbumName(song.album)}`;
+    document.getElementById("playerArtist").innerHTML = `<span class="ad-status-dot ad-dot-live"></span><strong style="color:#4ade80;">PLAYER READY</strong> • ${escapeHtmlText(song.artist)} • ${escapeHtmlText(cleanAlbumName(song.album))}`;
     setPlayingState(true);
     savePlaybackState();
     preloadUpcomingTracks(idx);
@@ -2905,7 +2917,7 @@ function setRadioStatusBadge(status, subText = "") {
   } else if (status === "CONNECTING") {
     artistEl.innerHTML = `<span class="ad-status-dot ad-dot-connecting"></span><strong style="color:#facc15;">CONNECTING</strong>`;
   } else if (status === "OFFLINE") {
-    artistEl.innerHTML = `<span class="ad-status-dot ad-dot-offline"></span><strong style="color:#f87171;">OFFLINE</strong>${subText ? " • " + subText : ""}`;
+    artistEl.innerHTML = `<span class="ad-status-dot ad-dot-offline"></span><strong style="color:#f87171;">OFFLINE</strong>${subText ? " • " + escapeHtmlText(subText) : ""}`;
   }
 }
 
@@ -2992,7 +3004,7 @@ function renderRadioList() {
 
   box.innerHTML = "";
   list.forEach((rad, idx) => {
-    if (q && !rad.name.toLowerCase().includes(q) && !(rad.genre || "").toLowerCase().includes(q) && !(rad.info || "").toLowerCase().includes(q)) return;
+    if (q && !rad.name.toLowerCase().includes(q) && !(rad.genre || "").toLowerCase().includes(q)) return;
 
     const isActive = state.isRadioMode && state.radioIndex === idx;
     const radKey = rad.id || rad.name;
@@ -3014,8 +3026,8 @@ function renderRadioList() {
     row.innerHTML = `
       ${thumbHTML}
       <div class="item-info" style="flex:1; min-width:0;">
-        <div class="item-title" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${rad.name}</div>
-        <div class="item-sub">${rad.genre || "Live FM"}</div>
+        <div class="item-title" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtmlText(rad.name)}</div>
+        <div class="item-sub">${escapeHtmlText(rad.genre || "Live FM")}</div>
       </div>
       <div class="item-actions" style="display:flex; align-items:center; gap:6px;">
         <button class="mini-btn fav-rad-btn" title="Like Station" style="color:${isLiked ? "#f43f5e" : "#94a3b8"};">${isLiked ? "♥" : "♡"}</button>
@@ -3064,9 +3076,9 @@ async function playRadioAtIndex(idx, isAutoSkip = false) {
   syncPlayerModeControls(true);
 
   document.getElementById("playerTitle").textContent = rad.name;
-  setRadioStatusBadge("CONNECTING", rad.genre || "Radio");
+  setRadioStatusBadge("CONNECTING");
 
-const infoBanner = document.getElementById("radioInfoBanner");
+  const infoBanner = document.getElementById("radioInfoBanner");
   if (infoBanner) {
     infoBanner.textContent = "";
     infoBanner.style.display = "none";
@@ -3099,7 +3111,7 @@ const infoBanner = document.getElementById("radioInfoBanner");
     }
     clearTimeout(window._radioLoadTimer);
     state.radioSkipCount = 0;
-    setRadioStatusBadge("LIVE", rad.genre || "Radio");
+    setRadioStatusBadge("LIVE");
     setPlayingState(true);
   } catch (_) {
     if (token === state.playToken && state.isRadioMode) {
@@ -3162,7 +3174,7 @@ function renderLibrary() {
       row.innerHTML = `
         <img class="item-thumb" src="${cover}" onerror="this.style.visibility='hidden'" />
         <div class="item-info">
-          <div class="item-title">📁 ${albumName}</div>
+          <div class="item-title">📁 ${escapeHtmlText(albumName)}</div>
           <div class="item-sub">${tracks.length} tracks • ⬇${offlineCnt} ${isAlbumPlaying ? "• Playing" : ""}</div>
         </div>
         <div class="item-actions">
@@ -3224,8 +3236,8 @@ function renderLibrary() {
     row.innerHTML = `
       <img class="item-thumb" src="${song.coverUrl || ""}" onerror="this.style.visibility='hidden'" />
       <div class="item-info">
-        <div class="item-title">${song.title}</div>
-        <div class="item-sub">${cleanAlbumName(song.album)} ${isOffline ? "• Ready" : ""}</div>
+        <div class="item-title">${escapeHtmlText(song.title)}</div>
+        <div class="item-sub">${escapeHtmlText(cleanAlbumName(song.album))} ${isOffline ? "• Ready" : ""}</div>
       </div>
       <div class="item-actions">
         ${isOffline ? `<button class="mini-btn del-off-btn" title="Remove Offline">🗑</button>` : ""}
@@ -3327,7 +3339,7 @@ function initEQUI() {
   });
 }
 
-/* ==================== ADMIN & UPLOAD ==================== */
+/* ==================== ADMIN, USER CARDS & UPLOAD ==================== */
 async function uploadNewSong() {
   const title = document.getElementById("upTitle").value.trim();
   const artist = document.getElementById("upArtist").value.trim();
@@ -3368,6 +3380,152 @@ async function uploadNewSong() {
   reader.readAsDataURL(file);
 }
 
+function renderAdminUsersCards(users) {
+  const container = document.getElementById("adminUsersList");
+  if (!container) return;
+
+  adminUsersCache = Array.isArray(users) ? users : [];
+  if (!adminUsersCache.length) {
+    container.innerHTML = `<div class="muted">No registered users</div>`;
+    return;
+  }
+
+  container.innerHTML = adminUsersCache.map((u, idx) => {
+    const isBlocked = String(u.status || "").toUpperCase() === "BLOCKED";
+    const badgeColor = isBlocked ? "#f87171" : "#4ade80";
+    const safeName = escapeHtmlText(u.name || "User");
+    const safeRole = escapeHtmlText(u.role || "USER");
+    const safeStatus = escapeHtmlText(u.status || "ACTIVE");
+
+    return `
+      <div class="admin-row" data-user-idx="${idx}" style="
+        cursor:pointer;
+        display:flex;
+        justify-content:space-between;
+        align-items:center;
+        gap:8px;
+        width:100%;
+        min-width:0;
+        box-sizing:border-box;
+        padding:10px 12px;
+        border-radius:12px;
+        background:rgba(255,255,255,0.05);
+        border:1px solid ${isBlocked ? "rgba(248,113,113,0.35)" : "rgba(255,255,255,0.09)"};
+      ">
+        <div style="min-width:0; flex:1; overflow:hidden;">
+          <strong style="display:block; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${safeName}</strong>
+          <span class="muted" style="font-size:11px;">${safeRole}</span>
+        </div>
+        <span style="
+          font-size:11px;
+          font-weight:700;
+          color:${badgeColor};
+          flex-shrink:0;
+          white-space:nowrap;
+        ">${safeStatus}</span>
+      </div>
+    `;
+  }).join("");
+
+  container.querySelectorAll("[data-user-idx]").forEach(card => {
+    card.onclick = () => {
+      const idx = Number(card.dataset.userIdx);
+      const u = adminUsersCache[idx];
+      if (u) openUserActionModal(u);
+    };
+  });
+}
+
+function openUserActionModal(u) {
+  document.getElementById("adUserDetailModal")?.remove();
+
+  const isBlocked = String(u.status || "").toUpperCase() === "BLOCKED";
+  const nextStatus = isBlocked ? "ACTIVE" : "BLOCKED";
+  const safeName = escapeHtmlText(u.name || "User");
+  const safeEmail = escapeHtmlText(u.email || "-");
+  const safeCode = escapeHtmlText(u.accessCode || "No code linked");
+  const safeRole = escapeHtmlText(u.role || "USER");
+  const safeStatus = escapeHtmlText(u.status || "ACTIVE");
+
+  const modal = document.createElement("div");
+  modal.id = "adUserDetailModal";
+  modal.style.cssText = `
+    position:fixed;
+    inset:0;
+    z-index:10005;
+    background:rgba(3, 8, 18, 0.86);
+    backdrop-filter:blur(8px);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:14px;
+    box-sizing:border-box;
+  `;
+
+  modal.innerHTML = `
+    <div style="
+      width:100%;
+      max-width:360px;
+      min-width:0;
+      box-sizing:border-box;
+      background:#0e192b;
+      border:1px solid rgba(20,184,166,0.38);
+      border-radius:18px;
+      padding:16px;
+      color:#f8fafc;
+      box-shadow:0 18px 42px rgba(0,0,0,0.7);
+      overflow-wrap:anywhere;
+    ">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
+        <strong style="font-size:15px; color:#14b8a6; min-width:0;">User Details</strong>
+        <span style="font-size:11px; font-weight:700; color:${isBlocked ? "#f87171" : "#4ade80"}; flex-shrink:0;">${safeStatus} (${safeRole})</span>
+      </div>
+
+      <div style="
+        background:rgba(255,255,255,0.04);
+        border:1px solid rgba(255,255,255,0.08);
+        border-radius:12px;
+        padding:10px 12px;
+        font-size:12.5px;
+        line-height:1.65;
+        margin-bottom:14px;
+      ">
+        <div><span style="color:#94a3b8;">Name:</span> <strong>${safeName}</strong></div>
+        <div><span style="color:#94a3b8;">Email:</span> <span>${safeEmail}</span></div>
+        <div><span style="color:#94a3b8;">Code:</span> <strong style="color:#38bdf8;">${safeCode}</strong></div>
+      </div>
+
+      <div style="display:flex; flex-wrap:wrap; gap:8px;">
+        <button id="modalRevokeBtn" type="button" class="btn-danger" style="flex:1 1 calc(50% - 4px); min-width:0;">Revoke</button>
+        <button id="modalResetBtn" type="button" class="btn-chip" style="flex:1 1 calc(50% - 4px); min-width:0;">Reset</button>
+        <button id="modalBlockBtn" type="button" class="btn-chip" style="flex:1 1 calc(50% - 4px); min-width:0; color:${isBlocked ? "#4ade80" : "#fca5a5"};">${isBlocked ? "Unblock" : "Block"}</button>
+        <button id="modalCloseBtn" type="button" class="btn-primary" style="flex:1 1 calc(50% - 4px); min-width:0;">Close</button>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(modal);
+
+  const closeModal = () => modal.remove();
+  document.getElementById("modalCloseBtn").onclick = closeModal;
+  modal.onclick = e => { if (e.target === modal) closeModal(); };
+
+  document.getElementById("modalRevokeBtn").onclick = async () => {
+    closeModal();
+    await window.revokeUserCode(u.email, u.accessCode);
+  };
+
+  document.getElementById("modalResetBtn").onclick = async () => {
+    closeModal();
+    await window.resetUserDevice(u.email);
+  };
+
+  document.getElementById("modalBlockBtn").onclick = async () => {
+    closeModal();
+    await window.toggleBlockUser(u.email, nextStatus);
+  };
+}
+
 async function loadAdminData() {
   injectAdminBroadcastBox();
   injectAdminMasterVolumeBox();
@@ -3378,36 +3536,29 @@ async function loadAdminData() {
 
     document.getElementById("pendingCount").textContent = data.pendingSongs.length;
     document.getElementById("adminPendingList").innerHTML = data.pendingSongs.map(s => `
-      <div class="admin-row">
-        <span>${s.title} (${s.uploadedBy})</span>
-        <div>
+      <div class="admin-row" style="min-width:0; flex-wrap:wrap;">
+        <span style="min-width:0; flex:1; overflow-wrap:anywhere;">${escapeHtmlText(s.title)} (${escapeHtmlText(s.uploadedBy)})</span>
+        <div style="display:flex; gap:6px; flex-shrink:0;">
           <button class="mini-btn" onclick="reviewSong('${s.id}','APPROVE')">✓</button>
           <button class="mini-btn" onclick="reviewSong('${s.id}','REJECT')">✕</button>
         </div>
       </div>
     `).join("") || `<div class="muted">No pending songs</div>`;
 
-    document.getElementById("adminCodesList").innerHTML = data.codes.map(c => `
-      <div class="admin-row">
-        <span><strong>${c.code}</strong> (${c.role}) • ${c.usedCount}/${c.maxUses} • ${c.status}</span>
-        ${c.status === "ACTIVE" ? `<button class="mini-btn" onclick="revokeCode('${c.code}')">Revoke</button>` : ""}
+    const activeCodes = (data.codes || []).filter(c => {
+      const isActive = String(c.status || "").toUpperCase() === "ACTIVE";
+      const used = Number(c.usedCount || 0);
+      const maxU = Number(c.maxUses || 1);
+      return isActive && used < maxU;
+    });
+    document.getElementById("adminCodesList").innerHTML = activeCodes.map(c => `
+      <div class="admin-row" style="min-width:0; flex-wrap:wrap;">
+        <span style="min-width:0; flex:1; overflow-wrap:anywhere;"><strong>${escapeHtmlText(c.code)}</strong> (${escapeHtmlText(c.role)}) • ${Number(c.usedCount || 0)}/${Number(c.maxUses || 1)}</span>
+        <button class="mini-btn" style="flex-shrink:0;" onclick="revokeCode('${escapeHtmlText(c.code)}')">Revoke</button>
       </div>
-    `).join("");
+    `).join("") || `<div class="muted">No unused active codes</div>`;
 
-    document.getElementById("adminUsersList").innerHTML = data.users.map(u => `
-      <div class="admin-row">
-        <div>
-          <strong>${u.name}</strong> (${u.role})<br/>
-          <span class="muted">${u.email} • ${u.status}</span>
-        </div>
-        <div class="item-actions">
-          <button class="mini-btn" onclick="resetUserDevice('${u.email}')">Reset Dev</button>
-          <button class="mini-btn" onclick="toggleBlockUser('${u.email}','${u.status === "BLOCKED" ? "ACTIVE" : "BLOCKED"}')">
-            ${u.status === "BLOCKED" ? "Unblock" : "Block"}
-          </button>
-        </div>
-      </div>
-    `).join("");
+    renderAdminUsersCards(data.users || []);
   } catch (_) {}
 }
 
@@ -3427,6 +3578,24 @@ window.revokeCode = async (code) => {
     headers: { "Content-Type": "text/plain;charset=utf-8" },
     body: JSON.stringify({ action: "manageCode", email: state.user.email, subAction: "REVOKE", code })
   });
+  showToast(`Code ${code} deleted`);
+  loadAdminData();
+};
+
+window.revokeUserCode = async (targetEmail, codeVal) => {
+  await fetch(GAS_WEBAPP_URL, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({ action: "manageUser", subAction: "REVOKE_USER_CODE", email: state.user.email, targetEmail })
+  });
+  if (codeVal) {
+    await fetch(GAS_WEBAPP_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action: "manageCode", email: state.user.email, subAction: "REVOKE", code: codeVal })
+    });
+  }
+  showToast(`Revoked code for ${targetEmail}`);
   loadAdminData();
 };
 
@@ -3540,7 +3709,10 @@ function bindEvents() {
         state.isRadioMode = false;
         syncPlayerModeControls(false);
         const infoBanner = document.getElementById("radioInfoBanner");
-        if (infoBanner) infoBanner.style.display = "none";
+        if (infoBanner) {
+          infoBanner.textContent = "";
+          infoBanner.style.display = "none";
+        }
         if (state.songs.length) {
           playSongAtIndex(state.lastSongIndex >= 0 ? state.lastSongIndex : 0);
         } else {
@@ -3779,23 +3951,18 @@ function bindEvents() {
   document.getElementById("genCodeBtn").onclick = async () => {
     const btn = document.getElementById("genCodeBtn");
     const input = document.getElementById("newCodeInput");
+    const emailInput = document.getElementById("newCodeEmail");
     const role = document.getElementById("newCodeRole").value;
     const finalCode = (input.value.trim() || ("AD-" + Math.random().toString(36).substring(2, 8).toUpperCase())).toUpperCase();
+    const recipientEmail = (emailInput?.value || "").trim().toLowerCase();
 
     btn.disabled = true;
     btn.textContent = "Saving...";
-    showToast(`Generated: ${finalCode} (1 User Limit)`);
-
-    document.getElementById("adminCodesList").insertAdjacentHTML("afterbegin", `
-      <div class="admin-row">
-        <span><strong>${finalCode}</strong> (${role}) • 0/1 • ACTIVE</span>
-        <button class="mini-btn" onclick="revokeCode('${finalCode}')">Revoke</button>
-      </div>
-    `);
     input.value = "";
+    if (emailInput) emailInput.value = "";
 
     try {
-      await fetch(GAS_WEBAPP_URL, {
+      const res = await fetch(GAS_WEBAPP_URL, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify({
@@ -3804,9 +3971,19 @@ function bindEvents() {
           subAction: "CREATE",
           code: finalCode,
           role,
-          maxUses: 1
+          maxUses: 1,
+          recipientEmail
         })
       });
+      const data = await res.json();
+      if (data.mailSent && recipientEmail) {
+        showToast(`Code ${finalCode} emailed to ${recipientEmail}`);
+      } else {
+        showToast(`Generated: ${finalCode} (1 User Limit)`);
+      }
+      await loadAdminData();
+    } catch (_) {
+      showToast("Code creation failed");
     } finally {
       btn.disabled = false;
       btn.textContent = "Generate";
