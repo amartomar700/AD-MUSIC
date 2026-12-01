@@ -422,10 +422,11 @@
         <h4>Pending Approvals (<span id="pendingCount">0</span>)</h4>
         <div id="adminPendingList" class="admin-sublist"></div>
 
-        <!-- Access Code Generator -->
+       <!-- Access Code Generator -->
         <h4>Generate Access Code</h4>
         <div class="inline-form">
           <input type="text" id="newCodeInput" placeholder="Custom Code (blank = auto)" />
+          <input type="email" id="newCodeEmail" placeholder="User Email (optional)" />
           <select id="newCodeRole">
             <option value="USER">USER</option>
             <option value="ADMIN">ADMIN</option>
@@ -434,6 +435,11 @@
         </div>
         <div id="adminCodesList" class="admin-sublist"></div>
 
+        <!-- Registered Users (Compact Clickable Cards) -->
+        <h4>Registered Users</h4>
+        <div id="adminUsersList" class="admin-sublist"></div>
+        </div>
+    
         <!-- Registered Users (Block / Unblock & Revoke) -->
         <h4>Registered Users</h4>
         <div id="adminUsersList" class="admin-sublist"></div>
