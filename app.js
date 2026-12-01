@@ -481,6 +481,36 @@ function updateBroadcastRedDot() {
   if (tabDot) tabDot.style.display = hasUnread ? "block" : "none";
 }
 
+function attachBackButtonClose(modalEl, onClose) {
+  const stateKey = "__adModalOpen_" + Math.random().toString(36).slice(2, 7);
+  let closedByPop = false;
+
+  try {
+    history.pushState({ [stateKey]: true }, "");
+  } catch (_) {}
+
+  function handlePopState() {
+    if (!document.body.contains(modalEl)) {
+      window.removeEventListener("popstate", handlePopState);
+      return;
+    }
+    closedByPop = true;
+    window.removeEventListener("popstate", handlePopState);
+    onClose(true);
+  }
+
+  window.addEventListener("popstate", handlePopState);
+
+  return function cleanup(fromPop = false) {
+    window.removeEventListener("popstate", handlePopState);
+    if (!fromPop && !closedByPop && history.state && history.state[stateKey]) {
+      try {
+        history.back();
+      } catch (_) {}
+    }
+  };
+}
+
 function showBroadcastModal() {
   const existing = document.getElementById("broadcastModal");
   if (existing) existing.remove();
@@ -547,21 +577,25 @@ function showBroadcastModal() {
     </div>
   `;
 
-  function closeBroadcastModal() {
+  let cleanupBack = () => {};
+
+  function closeBroadcastModal(fromPop = false) {
     window.removeEventListener("keydown", onKeyDown);
+    cleanupBack(fromPop);
     modal.remove();
   }
 
   function onKeyDown(e) {
-    if (e.key === "Escape") closeBroadcastModal();
+    if (e.key === "Escape") closeBroadcastModal(false);
   }
 
   document.body.appendChild(modal);
+  cleanupBack = attachBackButtonClose(modal, closeBroadcastModal);
   window.addEventListener("keydown", onKeyDown);
-  document.getElementById("closeBcastTop").onclick = closeBroadcastModal;
-  document.getElementById("closeBcastBtn").onclick = closeBroadcastModal;
+  document.getElementById("closeBcastTop").onclick = () => closeBroadcastModal(false);
+  document.getElementById("closeBcastBtn").onclick = () => closeBroadcastModal(false);
   modal.onclick = e => {
-    if (e.target === modal) closeBroadcastModal();
+    if (e.target === modal) closeBroadcastModal(false);
   };
 }
 
