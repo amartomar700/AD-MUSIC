@@ -1,14 +1,9 @@
 /**
  * AD Music PWA — Complete Engine v7.3.1 (Clean Single-File Release)
- * Updates included:
- * 1. Always shows all 36 Radio Stations in Radio Tab (independent of Music language filter) + Liked Radio stations pinned to top.
- * 2. Radio Mode Clean Controls: Hides Boost (100-200%), Repeat, Shuffle, Download & -10s/+10s in Radio mode; keeps only single 0-100% Volume & Favorite (♥).
- * 3. True Music-Only 10-Band Equalizer & Acoustic FX: Lowshelf/Highshelf + Peaking filters, Acoustic mode EQ curves, and Master EQ toggle with real audible impact (Music only).
- * 4. Preserves all v6.0.0 features: Sliding-window offline cache, album Play/Download, Settings Bell + Red Dot, Info Modal, 360° Visualizer & Single-Device Auth.
  */
 
 const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbwSr-j8h-BR8mgzU2c-9K0yuLokz7qcTAV8uxsW3ih8XLOADPCamdIg6OxIt7sNsZqQ/exec";
-const APP_VERSION = "v7.3.0";
+const APP_VERSION = "v7.3.1";
 
 const LANGUAGES = ["All", "Hindi", "Marathi", "Punjabi", "English", "South", "Bengali"];
 const CATEGORIES = [
@@ -77,7 +72,20 @@ const DEFAULT_RADIOS = [
 const DB_NAME = "admusic_offline_db";
 const DB_STORE = "audio_blobs";
 const MAX_OFFLINE_SONGS = 45;
+const PRO_STORAGE_KEY = "ad_music_pro_audio_v1";
+
 let autoCacheRunToken = 0;
+let chainReordered = false;
+let dspWired = false;
+let subBassFilter = null;
+let beatMonitorStarted = false;
+let beatFreqData = null;
+let sleepInterval = null;
+let sleepEndTime = 0;
+let visCanvas, visCtx, visAnimId, visPhase = 0;
+let delayNode, feedbackGain, wetGain, splitter, merger, sideDelayL, sideDelayR, stereoWetGain;
+
+const recentAutoDjHistory = [];
 
 function getDeviceId() {
   let devId = localStorage.getItem("admusic_device_id");
@@ -87,6 +95,8 @@ function getDeviceId() {
   }
   return devId;
 }
+
+const savedCapRaw = localStorage.getItem("admusic_master_vol_cap");
 
 const state = {
   user: JSON.parse(localStorage.getItem("admusic_user") || "null"),
@@ -117,7 +127,14 @@ const state = {
   blobCache: new Map(),
   silenceCounter: 0,
   eqGains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-  acousticGains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  acousticGains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  activeAcousticMode: "pure",
+  bassDb: 0,
+  trebleDb: 0,
+  smartBeatBass: false,
+  crossfadeSec: 3,
+  autoDjEnabled: localStorage.getItem("ad_music_autodj") === "1",
+  masterVolumeCap: savedCapRaw !== null ? Math.max(0, Math.min(100, Number(savedCapRaw))) : 100
 };
 
 const audio = new Audio();
@@ -130,32 +147,33 @@ let audioCtx, sourceNode, gainNode, compressorNode, analyserNode;
 const eqFilters = [];
 const EQ_FREQS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 const EQ_LABELS = ["31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
+
 const EQ_PRESETS = {
   normal: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-  dance: [8, 6, 3, 0, -2, 1, 4, 6, 7, 8],
-  folk: [4, 3, 1, 2, 4, 3, 1, 3, 4, 3],
-  hiphop: [10, 8, 5, 2, -2, -1, 2, 4, 6, 6],
-  pop: [-2, 1, 4, 6, 4, 1, -1, 3, 5, 7]
+  dance: [14, 11, 6, 1, -4, 2, 7, 11, 13, 14],
+  folk: [8, 6, 2, 4, 7, 5, 2, 5, 7, 6],
+  hiphop: [16, 13, 8, 3, -4, -2, 4, 7, 10, 11],
+  pop: [-3, 2, 7, 10, 7, 2, -2, 6, 9, 12]
 };
 
 const ACOUSTIC_PRESETS = {
   pure: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-  solid: [6, 5, 3, 1, 0, 0, 1, 2, 2, 1],
-  around: [4, 3, 0, -3, -2, 1, 4, 5, 6, 5],
-  strong: [8, 6, 4, 2, 0, 2, 4, 5, 6, 5],
-  steady: [3, 2, 1, 1, 0, 0, 1, 2, 2, 3],
-  resonant: [5, 4, 2, 0, -3, 3, 5, 4, 3, 4],
-  amiable: [2, 3, 3, 2, 1, 1, 2, 3, 2, 1],
-  tall: [-2, 0, 2, 3, 4, 4, 5, 6, 7, 7],
-  color: [4, 3, 0, 3, 4, 2, 3, 5, 4, 5],
-  crisp: [-3, -1, 0, 2, 3, 4, 6, 8, 8, 7],
-  bright: [-2, 0, 1, 2, 3, 4, 5, 7, 8, 8],
-  express: [5, 4, 2, 3, 4, 3, 4, 5, 5, 4]
+  solid: [15, 12, 8, 3, -2, -2, 2, 3, 3, 2],
+  around: [10, 7, 2, -7, -6, 3, 9, 12, 14, 13],
+  strong: [16, 14, 9, 3, 0, 4, 9, 12, 14, 13],
+  steady: [6, 5, 3, 3, 2, 2, 3, 5, 5, 6],
+  resonant: [12, 9, 3, -4, -5, 6, 10, 9, 8, 9],
+  amiable: [5, 7, 7, 6, 4, 3, 4, 3, -1, -3],
+  tall: [-5, -3, 0, 3, 6, 9, 12, 15, 16, 17],
+  color: [10, 7, -3, 6, 9, 5, 8, 12, 11, 12],
+  crisp: [-6, -4, -1, 3, 6, 9, 13, 16, 17, 16],
+  bright: [-5, -2, 2, 5, 7, 9, 12, 15, 17, 17],
+  express: [13, 10, 5, 6, 8, 6, 9, 12, 11, 10]
 };
 
 /* ==================== INITIALIZATION ==================== */
 document.addEventListener("DOMContentLoaded", async () => {
-  injectGlobalFixesCSS();
+  injectStyles();
   await syncOfflineIdsFromDB();
   initEQUI();
   injectSettingsInfoAndMsgCard();
@@ -164,24 +182,68 @@ document.addEventListener("DOMContentLoaded", async () => {
   injectServerReadyBar();
   setServerStatus("WAITING");
   initCircularVisualizer();
+  initRotaryKnobs();
+  injectBeatBassToggle();
+  injectProCardInEq();
+  injectAutoDjToggleInProCard();
+  injectVolumeCloneInEq();
+  injectRingtoneButtonInPlayer();
+  mountMainVolumeBar();
+  setupCircleDancer();
+  setupSmoothCrossfade();
+  initLockScreenHandlers();
+  startBeatRingVisualizer();
+  startBeatBassLoop();
   ensureVersionDisplay();
+  applyDefaultVol();
+  enforceNoBoostAndCap();
+  restoreProAudioSettings();
 
   const savedAccent = localStorage.getItem("admusic_accent");
   if (savedAccent) setAccentColor(savedAccent);
 
+  if (state.user?.role === "ADMIN") {
+    injectAdminMasterVolumeBox();
+  }
+
   if (!state.user) {
-    document.getElementById("authScreen").classList.remove("hidden");
+    document.getElementById("authScreen")?.classList.remove("hidden");
   } else {
     renderProfile();
     loadSongs();
   }
 });
 
-function injectGlobalFixesCSS() {
-  if (document.getElementById("adGlobalFixesCSS")) return;
+function injectStyles() {
+  if (document.getElementById("adConsolidatedStyles")) return;
   const style = document.createElement("style");
-  style.id = "adGlobalFixesCSS";
+  style.id = "adConsolidatedStyles";
   style.textContent = `
+    html, body, #appShell, .app-shell, .main-content, .tab-view {
+      max-width: 100vw !important;
+      overflow-x: hidden !important;
+      box-sizing: border-box !important;
+    }
+    .tab-view, #eqTab, #tracksTab, #radioTab, #settingsTab {
+      padding-bottom: 92px !important;
+    }
+    .nav-tabs, .top-tabs, [class*="top-nav"] {
+      display: flex !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      gap: 4px !important;
+      padding: 4px 6px !important;
+      box-sizing: border-box !important;
+    }
+    .nav-tab {
+      flex: 1 1 0 !important;
+      min-width: 0 !important;
+      padding: 7px 4px !important;
+      font-size: 11.5px !important;
+      white-space: nowrap !important;
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+    }
     #toast {
       top: 64px !important;
       bottom: auto !important;
@@ -239,14 +301,6 @@ function injectGlobalFixesCSS() {
       0%, 100% { opacity: 1; transform: scale(1); }
       50%      { opacity: 0.45; transform: scale(0.9); }
     }
-    .ad-chip-bar {
-      display: flex;
-      gap: 7px;
-      overflow-x: auto;
-      padding: 6px 2px 10px;
-      scrollbar-width: none;
-    }
-    .ad-chip-bar::-webkit-scrollbar { display: none; }
     .ad-chip {
       padding: 5px 12px;
       border-radius: 999px;
@@ -265,33 +319,367 @@ function injectGlobalFixesCSS() {
       border-color: #00f5d4;
       box-shadow: 0 0 12px rgba(0, 245, 212, 0.35);
     }
+    #eqTab, #eqTab * {
+      max-width: 100% !important;
+      box-sizing: border-box !important;
+    }
+    #eqTab .eq-presets {
+      display: flex !important;
+      flex-direction: row !important;
+      flex-wrap: nowrap !important;
+      align-items: center !important;
+      gap: 5px !important;
+      width: 100% !important;
+      overflow-x: auto !important;
+      overflow-y: hidden !important;
+      scrollbar-width: none !important;
+    }
+    #eqTab .eq-presets::-webkit-scrollbar {
+      display: none !important;
+    }
+    #eqTab .eq-presets .eq-preset-btn {
+      flex: 1 1 0 !important;
+      min-width: 0 !important;
+      padding: 6px 4px !important;
+      font-size: 10.5px !important;
+      white-space: nowrap !important;
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+    }
+    #eqTab .ac-grid, #eqTab .ad-pill-row,
+    #eqTab [class*="acoustic"] {
+      display: flex !important;
+      flex-wrap: wrap !important;
+      gap: 6px !important;
+      width: 100% !important;
+    }
+    #eqTab .ac-btn, #eqTab .ad-mini-pill {
+      flex: 1 1 calc(25% - 6px) !important;
+      min-width: 64px !important;
+      padding: 7px 5px !important;
+      font-size: 11px !important;
+      white-space: nowrap !important;
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+    }
+    #eqBandsGrid {
+      display: grid !important;
+      grid-template-columns: repeat(10, minmax(0, 1fr)) !important;
+      gap: 3px !important;
+      width: 100% !important;
+    }
+    #eqTab .eq-preset-btn, #eqTab .ac-btn {
+      position: relative;
+      overflow: visible !important;
+      transition: transform 0.12s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+    }
+    #eqTab .eq-preset-btn:active, #eqTab .ac-btn:active { transform: scale(0.93); }
+    #eqTab .eq-spark-flash { animation: eqBtnNeonFlash 0.45s ease-out; }
+    @keyframes eqBtnNeonFlash {
+      0% {
+        box-shadow: 0 0 0 0 rgba(192, 132, 252, 0.95), inset 0 0 14px rgba(233, 213, 255, 0.9);
+        border-color: #f3e8ff;
+      }
+      100% { box-shadow: 0 0 18px 6px rgba(168, 85, 247, 0); }
+    }
+    .ad-purple-spark, .ad-trail-spark, .ad-vol-spark {
+      position: fixed;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 99999;
+      background: radial-gradient(circle, #ffffff 0%, var(--sp-mid, #d8b4fe) 48%, var(--sp-outer, #9333ea) 100%);
+      box-shadow: 0 0 8px var(--sp-mid, #c084fc), 0 0 14px var(--sp-outer, #9333ea);
+      animation: adSparkFly 0.52s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .ad-purple-spark { width: 5px; height: 5px; }
+    .ad-trail-spark { width: 4.5px; height: 4.5px; }
+    .ad-vol-spark { width: 7px; height: 7px; }
+    @keyframes adSparkFly {
+      0% { opacity: 1; transform: translate(-50%, -50%) scale(1.25); }
+      100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.12); }
+    }
+    .ad-trail-smoke {
+      position: fixed;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 99998;
+      background: radial-gradient(circle, var(--sm-core, rgba(192, 132, 252, 0.55)) 0%, rgba(147, 51, 234, 0.15) 55%, transparent 75%);
+      filter: blur(4px);
+      animation: adTrailSmokeRise 0.75s ease-out forwards;
+    }
+    @keyframes adTrailSmokeRise {
+      0% { opacity: 0.9; transform: translate(-50%, -50%) scale(0.6); }
+      100% { opacity: 0; transform: translate(calc(-50% + var(--sx)), calc(-50% - 26px)) scale(2.3); }
+    }
+    .beat-ring-active {
+      box-shadow: 0 0 calc(22px + var(--beat-glow, 0px)) rgba(168, 85, 247, 0.85),
+                  0 0 calc(38px + var(--beat-glow, 0px)) rgba(56, 189, 248, 0.55) !important;
+      transform: scale(calc(1 + var(--beat-scale, 0)));
+      transition: transform 0.06s ease-out, box-shadow 0.06s ease-out !important;
+    }
+    .ad-pro-card {
+      margin: 16px 0 24px;
+      padding: 14px;
+      border-radius: 16px;
+      background: rgba(18, 14, 36, 0.88);
+      border: 1px solid rgba(168, 85, 247, 0.35);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    .ad-pro-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #f3e8ff;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .ad-pill-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+    .ad-mini-pill {
+      flex: 1;
+      min-width: 58px;
+      padding: 7px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(192, 132, 252, 0.35);
+      background: rgba(147, 51, 234, 0.14);
+      color: #e9d5ff;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.2s ease;
+    }
+    .ad-mini-pill.active {
+      background: linear-gradient(135deg, #9333ea, #06b6d4);
+      color: #fff;
+      border-color: #f3e8ff;
+      box-shadow: 0 0 14px rgba(168, 85, 247, 0.65);
+    }
+    #adDancerOverlay {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.7);
+      width: 152px;
+      height: 152px;
+      border-radius: 50%;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 35%, rgba(28, 16, 56, 0.92), rgba(6, 12, 26, 0.96));
+      border: 2px solid rgba(0, 245, 212, 0.65);
+      box-shadow: inset 0 0 24px rgba(168, 85, 247, 0.55), 0 0 20px rgba(0, 245, 212, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      overflow: hidden;
+    }
+    #adDancerOverlay.active {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+    .ad-dancer-floor {
+      position: absolute;
+      bottom: 16px;
+      width: 84px;
+      height: 16px;
+      border-radius: 50%;
+      background: radial-gradient(ellipse at center, rgba(0, 245, 212, 0.65) 0%, rgba(168, 85, 247, 0.25) 55%, transparent 75%);
+      filter: blur(2px);
+    }
+    .ad-dancer-note {
+      position: absolute;
+      font-size: 13px;
+      font-weight: 800;
+      color: #00f5d4;
+      text-shadow: 0 0 8px #a855f7;
+      animation: adNoteFloat 1.8s infinite ease-in-out;
+      opacity: 0.85;
+    }
+    @keyframes adNoteFloat {
+      0%, 100% { transform: translateY(0px) rotate(-8deg); opacity: 0.5; }
+      50% { transform: translateY(-9px) rotate(10deg); opacity: 1; }
+    }
+    #boostLine, #boostSlider, #eqCloneBoostWrap, #eqCloneBoostSlider, #driveCloneBoostWrap, #driveCloneBoostSlider {
+      display: none !important;
+    }
   `;
   document.head.appendChild(style);
 }
 
+/* ==================== VOLUME CAP, SYNC & MUTE TOGGLE ==================== */
+window.getEffectiveMasterVolume = function getEffectiveMasterVolume(userSliderVal) {
+  const rawUser = userSliderVal !== undefined
+    ? Number(userSliderVal)
+    : Number(document.getElementById("mainPlayerVolSlider")?.value ?? document.getElementById("volSlider")?.value ?? 25);
+  const userPct = Math.max(0, Math.min(100, rawUser)) / 100;
+  const capPct = Math.max(0, Math.min(100, Number(state.masterVolumeCap ?? 100))) / 100;
+  return Math.max(0, Math.min(1, userPct * capPct));
+};
+
+window.applyEffectiveVolume = function applyEffectiveVolume(userSliderVal) {
+  const effVol = window.getEffectiveMasterVolume(userSliderVal);
+  if (radioAudio) radioAudio.volume = effVol;
+  if (gainNode && audioCtx) {
+    gainNode.gain.setTargetAtTime(effVol, audioCtx.currentTime, 0.015);
+  } else if (audio) {
+    audio.volume = effVol;
+  }
+};
+
+function enforceNoBoostAndCap() {
+  ["boostLine", "boostSlider", "eqCloneBoostWrap", "eqCloneBoostSlider", "driveCloneBoostWrap", "driveCloneBoostSlider"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.style.setProperty("display", "none", "important");
+      if (el.tagName === "INPUT") el.value = "100";
+    }
+  });
+  window.applyEffectiveVolume();
+}
+
+function applyDefaultVol() {
+  const savedPro = (() => {
+    try { return JSON.parse(localStorage.getItem(PRO_STORAGE_KEY) || "null"); } catch (_) { return null; }
+  })();
+  const defVal = savedPro && typeof savedPro.vol === "number" ? String(savedPro.vol) : "25";
+
+  ["volSlider", "mainPlayerVolSlider", "eqCloneVolSlider", "driveCloneVolSlider"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = defVal;
+  });
+  ["volVal", "mainPlayerVolVal", "eqCloneVolVal", "driveCloneVolVal"].forEach(id => {
+    const lbl = document.getElementById(id);
+    if (lbl) lbl.textContent = `${defVal}%`;
+  });
+  window.applyEffectiveVolume(Number(defVal));
+}
+
+function syncAllVolumeUI(valStr, applyAudio = true) {
+  const cleanVal = String(Math.max(0, Math.min(100, Number(valStr ?? 25))));
+
+  ["volSlider", "mainPlayerVolSlider", "eqCloneVolSlider", "driveCloneVolSlider"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el && el.value !== cleanVal) el.value = cleanVal;
+  });
+
+  ["volVal", "mainPlayerVolVal", "eqCloneVolVal", "driveCloneVolVal"].forEach(id => {
+    const lbl = document.getElementById(id);
+    if (lbl) lbl.textContent = `${cleanVal}%`;
+  });
+
+  const volBtn = document.getElementById("volToggleBtn");
+  if (volBtn) {
+    const isMuted = Number(cleanVal) === 0;
+    volBtn.textContent = isMuted ? "🔇" : "🔊";
+    volBtn.classList.toggle("active-state", isMuted);
+  }
+
+  if (applyAudio) {
+    if (!state.isRadioMode && !audioCtx && typeof initAudioGraph === "function") {
+      try { initAudioGraph(); } catch (_) {}
+    }
+    window.applyEffectiveVolume(Number(cleanVal));
+  }
+}
+
+function mountMainVolumeBar() {
+  const playerTab = document.getElementById("playerTab");
+  if (!playerTab) return;
+
+  const mainVol = document.getElementById("volSlider");
+  const initialVal = mainVol ? mainVol.value : "25";
+
+  if (!document.getElementById("mainPlayerVolCard")) {
+    const bar = document.createElement("div");
+    bar.id = "mainPlayerVolCard";
+    bar.style.cssText = `
+      width: 100%;
+      max-width: 360px;
+      margin: 8px auto 4px;
+      padding: 8px 14px;
+      border-radius: 14px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(0, 245, 212, 0.28);
+      box-sizing: border-box;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    `;
+    bar.innerHTML = `
+      <span style="font-size:15px; flex-shrink:0;">🔊</span>
+      <input type="range" id="mainPlayerVolSlider" min="0" max="100" step="1" value="${initialVal}"
+        style="flex:1; min-width:0; accent-color:#00f5d4; cursor:pointer; margin:0;">
+      <span id="mainPlayerVolVal" style="font-size:12px; font-weight:700; color:#00f5d4; min-width:36px; text-align:right; flex-shrink:0;">${initialVal}%</span>
+    `;
+
+    const favBtn = document.getElementById("favBtn");
+    const utilRow = favBtn ? favBtn.parentElement : null;
+    if (utilRow && utilRow.parentElement) {
+      utilRow.parentElement.insertBefore(bar, utilRow.nextSibling);
+    } else {
+      playerTab.appendChild(bar);
+    }
+  }
+
+  const volDrawer = document.getElementById("volumeDrawer");
+  if (volDrawer) volDrawer.classList.add("hidden");
+
+  const pSlider = document.getElementById("mainPlayerVolSlider");
+  const volBtn = document.getElementById("volToggleBtn");
+
+  if (pSlider && !pSlider.dataset.bound) {
+    pSlider.dataset.bound = "1";
+    pSlider.addEventListener("input", () => {
+      syncAllVolumeUI(pSlider.value, true);
+      saveProAudioSettings();
+    });
+  }
+
+  if (volBtn && !volBtn.dataset.muteBound) {
+    volBtn.dataset.muteBound = "1";
+    let lastNonZeroVol = Number(pSlider?.value || 25) > 0 ? String(pSlider.value) : "25";
+
+    volBtn.onclick = e => {
+      e.stopPropagation();
+      const cur = Number(pSlider?.value ?? mainVol?.value ?? 0);
+      if (cur > 0) {
+        lastNonZeroVol = String(cur);
+        syncAllVolumeUI("0", true);
+      } else {
+        syncAllVolumeUI(lastNonZeroVol || "25", true);
+      }
+      saveProAudioSettings();
+    };
+
+    pSlider?.addEventListener("input", () => {
+      if (Number(pSlider.value) > 0) lastNonZeroVol = String(pSlider.value);
+    });
+  }
+}
+
 /* ==================== RADIO VS MUSIC PLAYER UI VISIBILITY ==================== */
 function syncPlayerModeControls(isRadio) {
-  ["loopBtn", "shuffleBtn", "offlineBtn", "rew10Btn", "fwd10Btn"].forEach(id => {
+  ["loopBtn", "shuffleBtn", "offlineBtn", "rew10Btn", "fwd10Btn", "ringtoneCutBtn"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = isRadio ? "none" : "";
   });
 
-  const boostLine = document.getElementById("boostLine");
-  const boostSlider = document.getElementById("boostSlider");
-  if (boostLine) {
-    if (isRadio) {
-      boostLine.classList.remove("unlocked");
-      boostLine.style.display = "none";
-    } else {
-      boostLine.classList.add("unlocked");
-      boostLine.style.display = "flex";
+  ["boostLine", "boostSlider", "eqCloneBoostWrap", "eqCloneBoostSlider", "driveCloneBoostWrap", "driveCloneBoostSlider"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.style.setProperty("display", "none", "important");
+      if (el.tagName === "INPUT") el.value = "100";
     }
-  }
-  if (boostSlider && !isRadio) {
-    boostSlider.disabled = false;
-    boostSlider.min = "100";
-    boostSlider.max = "200";
-  }
+  });
 
   const favBtn = document.getElementById("favBtn");
   if (favBtn) {
@@ -416,7 +804,7 @@ function saveManualOfflinePrefs() {
   } catch (_) {}
 }
 
-/* ==================== SETTINGS: BELL ICON + RED DOT & CLEAN INFO MODAL ==================== */
+/* ==================== SETTINGS, BROADCAST & INFO MODAL ==================== */
 function injectSettingsInfoAndMsgCard() {
   const settingsTabBtn = document.querySelector('.nav-tab[data-tab="settingsTab"]');
   if (settingsTabBtn && !document.getElementById("settingsTabRedDot")) {
@@ -575,7 +963,7 @@ function showAppInfoModal() {
         <ul style="margin:0; padding-left:18px; font-size:12px; color:#cbd5e1; line-height:1.65;">
           <li>High-speed encrypted cloud streaming with smart on-device offline caching</li>
           <li>Zero-buffer sliding-window preloader for instant track transitions</li>
-          <li>10-Band Equalizer with 200% preamp boost & 360° audio visualizer</li>
+          <li>10-Band Equalizer with Acoustic FX, Auto-DJ & 360° audio visualizer</li>
           <li>Multi-language smart curation & 36 live Indian FM radio stations</li>
         </ul>
       </div>
@@ -656,7 +1044,77 @@ function injectAdminBroadcastBox() {
   };
 }
 
-/* ==================== SERVER READY INDICATOR (WAITING -> GREEN LIGHT) ==================== */
+function injectAdminMasterVolumeBox() {
+  const adminSec = document.getElementById("adminSection");
+  if (!adminSec || document.getElementById("adminMasterVolBox")) return;
+
+  const curCap = Math.max(0, Math.min(100, Number(state.masterVolumeCap ?? 100)));
+  const box = document.createElement("div");
+  box.id = "adminMasterVolBox";
+  box.style.cssText = `
+    margin: 10px 0; padding: 12px; border-radius: 12px;
+    background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.3);
+  `;
+  box.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+      <strong style="font-size:12.5px;color:#7dd3fc;">🎚️ User Master Volume Limit</strong>
+      <span id="adminMasterVolLbl" style="font-size:12.5px;font-weight:700;color:#00f5d4;">${curCap}%</span>
+    </div>
+    <div class="muted" style="font-size:11px;margin-bottom:8px;">
+      Yahan se kam karne par sabhi users ko volume utna hi kam milega (0–100%).
+    </div>
+    <input type="range" id="adminMasterVolSlider" min="0" max="100" step="1" value="${curCap}" style="width:100%;accent-color:#00f5d4;cursor:pointer;margin-bottom:8px;">
+    <button id="saveMasterVolBtn" type="button" class="btn-primary full-w">Save Master Volume Limit</button>
+  `;
+
+  const bcastBox = document.getElementById("adminBroadcastBox");
+  if (bcastBox && bcastBox.nextSibling) adminSec.insertBefore(box, bcastBox.nextSibling);
+  else adminSec.prepend(box);
+
+  const slider = document.getElementById("adminMasterVolSlider");
+  const lbl = document.getElementById("adminMasterVolLbl");
+  const saveBtn = document.getElementById("saveMasterVolBtn");
+
+  slider.oninput = () => {
+    const val = Number(slider.value);
+    lbl.textContent = `${val}%`;
+    state.masterVolumeCap = val;
+    localStorage.setItem("admusic_master_vol_cap", String(val));
+    window.applyEffectiveVolume();
+  };
+
+  saveBtn.onclick = async () => {
+    const capVal = Number(slider.value);
+    state.masterVolumeCap = capVal;
+    localStorage.setItem("admusic_master_vol_cap", String(capVal));
+    window.applyEffectiveVolume();
+
+    if (state.user?.email) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = "Saving...";
+      try {
+        const res = await fetch(GAS_WEBAPP_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "setMasterVolumeCap",
+            email: state.user.email,
+            masterVolumeCap: capVal
+          })
+        });
+        const data = await res.json();
+        showToast(data.message || `Master volume set to ${capVal}%`);
+      } catch (_) {
+        showToast(`Saved locally: ${capVal}%`);
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = "Save Master Volume Limit";
+      }
+    }
+  };
+}
+
+/* ==================== SERVER READY INDICATOR & FILTERS ==================== */
 function injectServerReadyBar() {
   if (document.getElementById("serverStatusBar")) return;
   const playerTab = document.getElementById("playerTab");
@@ -696,7 +1154,6 @@ function updateFilterButtonBadge() {
   if (btn) btn.textContent = `🌐 ${state.selectedLang} • ${state.selectedCategory}`;
 }
 
-/* ==================== LANGUAGE + CATEGORY STARTUP PICKER & FILTER ENGINE ==================== */
 function parseFolderTag(text) {
   const m = String(text || "").match(/\[([A-Za-z]{2})-([A-Za-z0-9]{2})\]/);
   if (!m) return null;
@@ -883,7 +1340,7 @@ function renderQuickFilterChips() {
   if (moreBtn) moreBtn.onclick = showPreferenceModal;
 }
 
-/* ==================== HARD AUDIO MUTEX (NO DOUBLE SOUND) ==================== */
+/* ==================== AUDIO GRAPH, EQ, ACOUSTIC FX & BEAT EXTRA BASS ==================== */
 function hardStopMusic() {
   audio.pause();
   audio.removeAttribute("src");
@@ -897,7 +1354,1406 @@ function hardStopRadio() {
   radioAudio.load();
 }
 
-/* ==================== RESUME LAST PLAYED (NO AUTO-PLAY) ==================== */
+function ensureHighImpactAudioChain() {
+  if (chainReordered || !audioCtx || !sourceNode || !eqFilters.length || !compressorNode || !gainNode) return;
+  chainReordered = true;
+  try {
+    sourceNode.disconnect();
+    eqFilters.forEach(f => f.disconnect());
+    compressorNode.disconnect();
+
+    sourceNode.connect(compressorNode);
+    let prev = compressorNode;
+    eqFilters.forEach(f => {
+      prev.connect(f);
+      prev = f;
+    });
+    prev.connect(gainNode);
+  } catch (_) {}
+}
+
+function ensureAcousticDspNodes() {
+  if (dspWired || !audioCtx || !compressorNode || !gainNode) return;
+  dspWired = true;
+
+  delayNode = audioCtx.createDelay(1.0);
+  delayNode.delayTime.value = 0.085;
+  feedbackGain = audioCtx.createGain();
+  feedbackGain.gain.value = 0.28;
+  wetGain = audioCtx.createGain();
+  wetGain.gain.value = 0;
+
+  compressorNode.connect(delayNode);
+  delayNode.connect(feedbackGain);
+  feedbackGain.connect(delayNode);
+  delayNode.connect(wetGain);
+  wetGain.connect(gainNode);
+
+  splitter = audioCtx.createChannelSplitter(2);
+  merger = audioCtx.createChannelMerger(2);
+  sideDelayL = audioCtx.createDelay(0.1);
+  sideDelayR = audioCtx.createDelay(0.1);
+  sideDelayL.delayTime.value = 0.001;
+  sideDelayR.delayTime.value = 0.018;
+  stereoWetGain = audioCtx.createGain();
+  stereoWetGain.gain.value = 0;
+
+  compressorNode.connect(splitter);
+  splitter.connect(sideDelayL, 0);
+  splitter.connect(sideDelayR, 1);
+  sideDelayL.connect(merger, 0, 0);
+  sideDelayR.connect(merger, 0, 1);
+  merger.connect(stereoWetGain);
+  stereoWetGain.connect(gainNode);
+}
+
+function applyAcousticSpatialFx() {
+  ensureAcousticDspNodes();
+  if (!dspWired || !audioCtx) return;
+
+  const fxOn = document.getElementById("fxMasterToggle")?.checked ?? true;
+  const mode = fxOn ? (state.activeAcousticMode || "pure") : "pure";
+
+  let roomWet = 0, roomTime = 0.085, roomFb = 0.25, stereoWet = 0;
+  if (mode === "around") {
+    stereoWet = 0.55; roomWet = 0.18; roomTime = 0.055;
+  } else if (mode === "resonant") {
+    roomWet = 0.36; roomTime = 0.115; roomFb = 0.34; stereoWet = 0.22;
+  } else if (mode === "express") {
+    roomWet = 0.22; roomTime = 0.075; stereoWet = 0.30;
+  } else if (mode === "color") {
+    stereoWet = 0.35;
+  }
+
+  const now = audioCtx.currentTime;
+  delayNode.delayTime.setTargetAtTime(roomTime, now, 0.02);
+  feedbackGain.gain.setTargetAtTime(roomFb, now, 0.02);
+  wetGain.gain.setTargetAtTime(roomWet, now, 0.02);
+  stereoWetGain.gain.setTargetAtTime(stereoWet, now, 0.02);
+}
+
+function applyEffectiveEqToAudio() {
+  ensureHighImpactAudioChain();
+  if (!eqFilters.length) return;
+
+  const eqOn = document.getElementById("eqMasterToggle")?.checked ?? true;
+  const fxOn = document.getElementById("fxMasterToggle")?.checked ?? true;
+  const bassBoost = eqOn ? (state.bassDb || 0) * 1.4 : 0;
+  const trebleBoost = eqOn ? (state.trebleDb || 0) * 1.4 : 0;
+
+  eqFilters.forEach((f, i) => {
+    const baseGain = eqOn ? (state.eqGains[i] || 0) : 0;
+    const acGain = fxOn ? (state.acousticGains[i] || 0) : 0;
+
+    let knobExtra = 0;
+    if (i === 0) knobExtra = bassBoost;
+    else if (i === 1) knobExtra = bassBoost * 0.8;
+    else if (i === 2) knobExtra = bassBoost * 0.4;
+    else if (i === eqFilters.length - 3) knobExtra = trebleBoost * 0.4;
+    else if (i === eqFilters.length - 2) knobExtra = trebleBoost * 0.8;
+    else if (i === eqFilters.length - 1) knobExtra = trebleBoost;
+
+    const totalGain = Math.max(-24, Math.min(24, baseGain + acGain + knobExtra));
+    if (audioCtx) f.gain.setTargetAtTime(totalGain, audioCtx.currentTime, 0.015);
+    else f.gain.value = totalGain;
+  });
+
+  applyAcousticSpatialFx();
+  refreshAllEqSliderFills();
+}
+
+function initAudioGraph() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  sourceNode = audioCtx.createMediaElementSource(audio);
+  gainNode = audioCtx.createGain();
+  compressorNode = audioCtx.createDynamicsCompressor();
+  compressorNode.threshold.value = -22;
+  compressorNode.knee.value = 18;
+  compressorNode.ratio.value = 4;
+  compressorNode.attack.value = 0.005;
+  compressorNode.release.value = 0.15;
+
+  analyserNode = audioCtx.createAnalyser();
+  analyserNode.fftSize = 256;
+
+  sourceNode.connect(compressorNode);
+  let prev = compressorNode;
+  EQ_FREQS.forEach((freq, idx) => {
+    const f = audioCtx.createBiquadFilter();
+    if (idx <= 1) f.type = "lowshelf";
+    else if (idx >= EQ_FREQS.length - 2) f.type = "highshelf";
+    else {
+      f.type = "peaking";
+      f.Q.value = 1.2;
+    }
+    f.frequency.value = freq;
+    f.gain.value = 0;
+    prev.connect(f);
+    prev = f;
+    eqFilters.push(f);
+  });
+
+  prev.connect(gainNode);
+  gainNode.connect(analyserNode);
+  analyserNode.connect(audioCtx.destination);
+
+  window.applyEffectiveVolume();
+  applyEffectiveEqToAudio();
+}
+
+function ensureSubBassNode() {
+  if (subBassFilter || !audioCtx || !gainNode || !analyserNode) return;
+  try {
+    subBassFilter = audioCtx.createBiquadFilter();
+    subBassFilter.type = "lowshelf";
+    subBassFilter.frequency.value = 62;
+    subBassFilter.gain.value = 0;
+
+    gainNode.disconnect();
+    gainNode.connect(subBassFilter);
+    subBassFilter.connect(analyserNode);
+  } catch (_) {}
+}
+
+function startBeatBassLoop() {
+  if (beatMonitorStarted) return;
+  beatMonitorStarted = true;
+
+  function tick() {
+    requestAnimationFrame(tick);
+    if (!state.smartBeatBass || state.isRadioMode || !audioCtx || !analyserNode || audio.paused) {
+      if (subBassFilter && audioCtx) {
+        subBassFilter.gain.setTargetAtTime(0, audioCtx.currentTime, 0.05);
+      }
+      return;
+    }
+
+    ensureSubBassNode();
+    if (!subBassFilter) return;
+
+    if (!beatFreqData || beatFreqData.length !== analyserNode.frequencyBinCount) {
+      beatFreqData = new Uint8Array(analyserNode.frequencyBinCount);
+    }
+    analyserNode.getByteFrequencyData(beatFreqData);
+
+    let bassSum = 0;
+    const bins = Math.min(8, beatFreqData.length);
+    for (let i = 1; i < bins; i++) bassSum += beatFreqData[i];
+    const bassAvg = bassSum / (bins - 1);
+
+    const extraDb = bassAvg > 145 ? Math.min(13, ((bassAvg - 145) / 95) * 13) : 0;
+    subBassFilter.gain.setTargetAtTime(extraDb, audioCtx.currentTime, 0.012);
+
+    const meter = document.getElementById("beatBassMeterText");
+    if (meter) {
+      meter.textContent = extraDb > 1.5
+        ? `⚡ Bass Hit: +${extraDb.toFixed(1)} dB`
+        : "Listening for bass beats...";
+    }
+  }
+  tick();
+}
+
+function injectBeatBassToggle() {
+  const compSlider = document.getElementById("compSlider");
+  if (!compSlider || document.getElementById("beatBassRow")) return;
+  const compRow = compSlider.closest("div");
+  if (!compRow || !compRow.parentElement) return;
+
+  const row = document.createElement("div");
+  row.id = "beatBassRow";
+  row.style.cssText = "display:flex;align-items:center;justify-content:space-between;margin:10px 0 12px;padding:8px 12px;border-radius:12px;background:rgba(168,85,247,0.12);border:1px solid rgba(192,132,252,0.28);";
+  row.innerHTML = `
+    <div style="display:flex;align-items:center;gap:8px;">
+      <span style="font-size:15px;">🔥</span>
+      <div>
+        <div style="font-size:13px;font-weight:600;color:#f3e8ff;">Beat Extra Bass</div>
+        <div id="beatBassMeterText" style="font-size:10.5px;color:#c084fc;">Auto-boosts sub-bass on beats</div>
+      </div>
+    </div>
+    <label class="switch" style="transform:scale(0.9);">
+      <input type="checkbox" id="beatBassToggle">
+      <span class="slider round"></span>
+    </label>
+  `;
+  compRow.parentElement.insertBefore(row, compRow.nextSibling);
+
+  document.getElementById("beatBassToggle").onchange = e => {
+    initAudioGraph();
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+    state.smartBeatBass = e.target.checked;
+    ensureSubBassNode();
+    if (!state.smartBeatBass && subBassFilter && audioCtx) {
+      subBassFilter.gain.setTargetAtTime(0, audioCtx.currentTime, 0.03);
+      const meter = document.getElementById("beatBassMeterText");
+      if (meter) meter.textContent = "Auto-boosts sub-bass on beats";
+    }
+    saveProAudioSettings();
+  };
+}
+
+function updateRangeFill(inp) {
+  if (!inp) return;
+  const min = Number(inp.min || 0);
+  const max = Number(inp.max || 100);
+  const val = Number(inp.value || 0);
+  const pct = ((val - min) / (max - min)) * 100;
+  inp.style.setProperty("--fill", `${pct}%`);
+}
+
+function refreshAllEqSliderFills() {
+  document.querySelectorAll("#eqBandsGrid input[type='range'], #tempoSlider, #compSlider").forEach(updateRangeFill);
+}
+
+function polarToCartesian(cx, cy, r, angleDeg) {
+  const rad = ((angleDeg - 90) * Math.PI) / 180;
+  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+}
+
+function describeArc(cx, cy, r, startAngle, endAngle) {
+  if (Math.abs(endAngle - startAngle) < 0.5) return "";
+  const start = polarToCartesian(cx, cy, r, startAngle);
+  const end = polarToCartesian(cx, cy, r, endAngle);
+  const largeArc = Math.abs(endAngle - startAngle) > 180 ? 1 : 0;
+  const sweep = endAngle > startAngle ? 1 : 0;
+  return `M ${start.x} ${start.y} A ${r} ${r} 0 ${largeArc} ${sweep} ${end.x} ${end.y}`;
+}
+
+function setupRotaryKnob(unitId, dotId, arcId, valId, onChangeDb) {
+  const unit = document.getElementById(unitId);
+  const dot = document.getElementById(dotId);
+  const arc = document.getElementById(arcId);
+  const valEl = document.getElementById(valId);
+  if (!unit || !dot || !arc || unit.dataset.knobBound) return;
+  unit.dataset.knobBound = "1";
+
+  function renderKnob(db) {
+    const cleanDb = Math.max(-10, Math.min(10, Math.round(db)));
+    const deg = (cleanDb / 10) * 135;
+    dot.style.transform = `translateX(-50%) rotate(${deg}deg)`;
+    arc.setAttribute("d", describeArc(70, 70, 56, -135, deg));
+    if (valEl) valEl.textContent = `${cleanDb > 0 ? "+" : ""}${cleanDb} dB`;
+    onChangeDb(cleanDb);
+  }
+
+  renderKnob(0);
+
+  let dragging = false;
+  function handlePointer(clientX, clientY) {
+    const rect = unit.querySelector(".eq-knob-ring-wrap").getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    let angle = (Math.atan2(clientY - cy, clientX - cx) * 180) / Math.PI + 90;
+    if (angle > 180) angle -= 360;
+    angle = Math.max(-135, Math.min(135, angle));
+    renderKnob((angle / 135) * 10);
+  }
+
+  unit.addEventListener("pointerdown", e => {
+    dragging = true;
+    unit.setPointerCapture(e.pointerId);
+    handlePointer(e.clientX, e.clientY);
+  });
+  unit.addEventListener("pointermove", e => {
+    if (dragging) handlePointer(e.clientX, e.clientY);
+  });
+  unit.addEventListener("pointerup", () => {
+    if (dragging) {
+      dragging = false;
+      saveProAudioSettings();
+    }
+  });
+  unit.addEventListener("pointercancel", () => { dragging = false; });
+}
+
+function initRotaryKnobs() {
+  refreshAllEqSliderFills();
+  setupRotaryKnob("bassKnobUnit", "bassDot", "bassArcPath", "bassDbVal", db => {
+    initAudioGraph();
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+    state.bassDb = db;
+    applyEffectiveEqToAudio();
+  });
+  setupRotaryKnob("trebleKnobUnit", "trebleDot", "trebleArcPath", "trebleDbVal", db => {
+    initAudioGraph();
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+    state.trebleDb = db;
+    applyEffectiveEqToAudio();
+  });
+}
+
+/* ==================== PRO AUDIO SETTINGS, CROSSFADE, SLEEP & AUTO-DJ ==================== */
+function saveProAudioSettings() {
+  try {
+    const volNow = Number(document.getElementById("mainPlayerVolSlider")?.value ?? document.getElementById("volSlider")?.value ?? 25);
+    const payload = {
+      vol: volNow,
+      eqGains: state.eqGains || [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      bassDb: state.bassDb || 0,
+      trebleDb: state.trebleDb || 0,
+      activeAcousticMode: state.activeAcousticMode || "pure",
+      smartBeatBass: Boolean(state.smartBeatBass),
+      eqOn: document.getElementById("eqMasterToggle")?.checked ?? true,
+      fxOn: document.getElementById("fxMasterToggle")?.checked ?? true,
+      tempo: document.getElementById("tempoSlider")?.value || "1",
+      comp: document.getElementById("compSlider")?.value || "4",
+      crossfadeSec: Number(state.crossfadeSec ?? 3)
+    };
+    localStorage.setItem(PRO_STORAGE_KEY, JSON.stringify(payload));
+  } catch (_) {}
+}
+
+function restoreProAudioSettings() {
+  try {
+    const raw = localStorage.getItem(PRO_STORAGE_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+
+    if (typeof saved.vol === "number") {
+      syncAllVolumeUI(saved.vol, true);
+    }
+    if (Array.isArray(saved.eqGains) && saved.eqGains.length === 10) {
+      state.eqGains = [...saved.eqGains];
+      document.querySelectorAll("#eqBandsGrid input[type='range']").forEach((inp, i) => {
+        inp.value = state.eqGains[i];
+        updateRangeFill(inp);
+      });
+    }
+    if (typeof saved.bassDb === "number") {
+      state.bassDb = saved.bassDb;
+      const deg = (state.bassDb / 10) * 135;
+      const dot = document.getElementById("bassDot");
+      const arc = document.getElementById("bassArcPath");
+      const valEl = document.getElementById("bassDbVal");
+      if (dot) dot.style.transform = `translateX(-50%) rotate(${deg}deg)`;
+      if (arc) arc.setAttribute("d", describeArc(70, 70, 56, -135, deg));
+      if (valEl) valEl.textContent = `${state.bassDb > 0 ? "+" : ""}${state.bassDb} dB`;
+    }
+    if (typeof saved.trebleDb === "number") {
+      state.trebleDb = saved.trebleDb;
+      const deg = (state.trebleDb / 10) * 135;
+      const dot = document.getElementById("trebleDot");
+      const arc = document.getElementById("trebleArcPath");
+      const valEl = document.getElementById("trebleDbVal");
+      if (dot) dot.style.transform = `translateX(-50%) rotate(${deg}deg)`;
+      if (arc) arc.setAttribute("d", describeArc(70, 70, 56, -135, deg));
+      if (valEl) valEl.textContent = `${state.trebleDb > 0 ? "+" : ""}${state.trebleDb} dB`;
+    }
+    if (typeof saved.crossfadeSec === "number") {
+      state.crossfadeSec = saved.crossfadeSec;
+      document.querySelectorAll(".cf-pill").forEach(b => {
+        b.classList.toggle("active", Number(b.dataset.cf) === Number(state.crossfadeSec));
+      });
+      const cfLbl = document.getElementById("adCfLabel");
+      if (cfLbl) cfLbl.textContent = Number(state.crossfadeSec) === 0 ? "Off" : `${state.crossfadeSec} sec`;
+    }
+
+    const eqToggle = document.getElementById("eqMasterToggle");
+    if (eqToggle && typeof saved.eqOn === "boolean") eqToggle.checked = saved.eqOn;
+    const fxToggle = document.getElementById("fxMasterToggle");
+    if (fxToggle && typeof saved.fxOn === "boolean") fxToggle.checked = saved.fxOn;
+
+    const tempoSlider = document.getElementById("tempoSlider");
+    if (tempoSlider && saved.tempo) {
+      tempoSlider.value = saved.tempo;
+      updateRangeFill(tempoSlider);
+      const tv = document.getElementById("tempoVal");
+      if (tv) tv.textContent = Number(saved.tempo).toFixed(1) + "x";
+      audio.playbackRate = Number(saved.tempo);
+    }
+
+    const compSlider = document.getElementById("compSlider");
+    if (compSlider && saved.comp) {
+      compSlider.value = saved.comp;
+      updateRangeFill(compSlider);
+      const cv = document.getElementById("compVal");
+      if (cv) cv.textContent = saved.comp;
+    }
+
+    if (saved.activeAcousticMode) {
+      state.activeAcousticMode = saved.activeAcousticMode;
+      if (ACOUSTIC_PRESETS[saved.activeAcousticMode]) {
+        state.acousticGains = [...ACOUSTIC_PRESETS[saved.activeAcousticMode]];
+      }
+      document.querySelectorAll(".ac-btn").forEach(b => {
+        b.classList.toggle("active", b.dataset.ac === saved.activeAcousticMode);
+      });
+    }
+
+    if (typeof saved.smartBeatBass === "boolean") {
+      state.smartBeatBass = saved.smartBeatBass;
+      const beatTgl = document.getElementById("beatBassToggle");
+      if (beatTgl) beatTgl.checked = saved.smartBeatBass;
+    }
+
+    applyEffectiveEqToAudio();
+  } catch (_) {}
+}
+
+function setupSmoothCrossfade() {
+  audio.addEventListener("timeupdate", () => {
+    const cf = Number(state.crossfadeSec || 0);
+    if (cf <= 0 || state.isRadioMode || !audio.duration || audio.paused) return;
+    const remaining = audio.duration - audio.currentTime;
+    if (remaining <= cf && remaining > 0.25 && gainNode && audioCtx) {
+      const ratio = Math.max(0.12, remaining / cf);
+      const effVol = window.getEffectiveMasterVolume();
+      gainNode.gain.setTargetAtTime(effVol * ratio, audioCtx.currentTime, 0.08);
+    }
+  });
+
+  audio.addEventListener("play", () => {
+    const cf = Number(state.crossfadeSec || 0);
+    if (cf <= 0 || state.isRadioMode || audio.currentTime > 1.5 || !gainNode || !audioCtx) return;
+    const targetGain = window.getEffectiveMasterVolume();
+    gainNode.gain.cancelScheduledValues(audioCtx.currentTime);
+    gainNode.gain.setValueAtTime(Math.min(0.05, targetGain * 0.2), audioCtx.currentTime);
+    gainNode.gain.linearRampToValueAtTime(targetGain, audioCtx.currentTime + Math.min(2.2, cf * 0.7));
+  });
+}
+
+function startSleepTimer(minutes) {
+  clearInterval(sleepInterval);
+  const statusEl = document.getElementById("adSleepStatus");
+  if (!minutes || minutes <= 0) {
+    sleepEndTime = 0;
+    if (statusEl) statusEl.textContent = "Off";
+    return;
+  }
+  sleepEndTime = Date.now() + minutes * 60 * 1000;
+  sleepInterval = setInterval(() => {
+    const leftMs = sleepEndTime - Date.now();
+    if (leftMs <= 0) {
+      clearInterval(sleepInterval);
+      sleepEndTime = 0;
+      if (!audio.paused) audio.pause();
+      if (!radioAudio.paused) radioAudio.pause();
+      setPlayingState(false);
+      if (statusEl) statusEl.textContent = "Stopped";
+      document.querySelectorAll(".sleep-pill").forEach(p => p.classList.remove("active"));
+      return;
+    }
+    if (leftMs < 15000 && gainNode && audioCtx) {
+      const fadeRatio = Math.max(0.05, leftMs / 15000);
+      gainNode.gain.setTargetAtTime(window.getEffectiveMasterVolume() * fadeRatio, audioCtx.currentTime, 0.1);
+    }
+    const mins = Math.floor(leftMs / 60000);
+    const secs = Math.floor((leftMs % 60000) / 1000);
+    if (statusEl) statusEl.textContent = `${mins}:${secs < 10 ? "0" : ""}${secs} left`;
+  }, 1000);
+}
+
+function injectProCardInEq() {
+  const oldCard = document.getElementById("adProToolsCard");
+  if (oldCard) oldCard.remove();
+
+  const eqTab = document.getElementById("eqTab");
+  if (!eqTab) return;
+
+  const card = document.createElement("div");
+  card.id = "adProToolsCard";
+  card.className = "ad-pro-card";
+  card.innerHTML = `
+    <div class="ad-pro-title">
+      <span>🌙 Sleep Timer</span>
+      <span id="adSleepStatus" style="font-size:12px;color:#38bdf8;">Off</span>
+    </div>
+    <div class="ad-pill-row">
+      <button class="ad-mini-pill sleep-pill active" data-min="0">Off</button>
+      <button class="ad-mini-pill sleep-pill" data-min="15">15m</button>
+      <button class="ad-mini-pill sleep-pill" data-min="30">30m</button>
+      <button class="ad-mini-pill sleep-pill" data-min="60">60m</button>
+    </div>
+
+    <div class="ad-pro-title" style="margin-top:16px;">
+      <span>🎚️ Smooth Crossfade</span>
+      <span id="adCfLabel" style="font-size:12px;color:#c084fc;">${state.crossfadeSec === 0 ? "Off" : `${state.crossfadeSec} sec`}</span>
+    </div>
+    <div class="ad-pill-row">
+      <button class="ad-mini-pill cf-pill ${state.crossfadeSec === 0 ? "active" : ""}" data-cf="0">Off</button>
+      <button class="ad-mini-pill cf-pill ${state.crossfadeSec === 3 ? "active" : ""}" data-cf="3">3s</button>
+      <button class="ad-mini-pill cf-pill ${state.crossfadeSec === 5 ? "active" : ""}" data-cf="5">5s</button>
+    </div>
+
+    <button id="launchDriveModeBtn" style="width:100%;margin-top:16px;padding:12px;border-radius:12px;border:1px solid rgba(56,189,248,0.55);background:linear-gradient(135deg,rgba(147,51,234,0.35),rgba(6,182,212,0.35));color:#fff;font-size:14px;font-weight:700;cursor:pointer;">
+      🚗 Open Car / Drive Mode
+    </button>
+  `;
+
+  eqTab.appendChild(card);
+
+  card.querySelectorAll(".sleep-pill").forEach(btn => {
+    btn.onclick = () => {
+      card.querySelectorAll(".sleep-pill").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      startSleepTimer(Number(btn.dataset.min));
+    };
+  });
+
+  card.querySelectorAll(".cf-pill").forEach(btn => {
+    btn.onclick = () => {
+      card.querySelectorAll(".cf-pill").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.crossfadeSec = Number(btn.dataset.cf);
+      document.getElementById("adCfLabel").textContent = state.crossfadeSec === 0 ? "Off" : `${state.crossfadeSec} sec`;
+      saveProAudioSettings();
+    };
+  });
+
+  document.getElementById("launchDriveModeBtn").onclick = () => {
+    if (typeof buildDriveModeOverlay === "function") buildDriveModeOverlay();
+    if (typeof syncDriveModeInfo === "function") syncDriveModeInfo();
+    document.getElementById("adDriveModeOverlay")?.classList.add("open");
+  };
+}
+
+function pickSmartNextSong() {
+  if (!Array.isArray(state.songs) || state.songs.length <= 1) return -1;
+  const current = state.songs[state.currentIndex];
+  if (!current) return (state.currentIndex + 1) % state.songs.length;
+
+  if (current.id) {
+    recentAutoDjHistory.push(current.id);
+    if (recentAutoDjHistory.length > 6) recentAutoDjHistory.shift();
+  }
+
+  const curLang = (current.language || "").toLowerCase();
+  const curCat = (current.category || "").toLowerCase();
+  const curAlb = cleanAlbumName(current.album).toLowerCase();
+
+  let bestScore = -999;
+  let candidates = [];
+
+  state.songs.forEach((s, idx) => {
+    if (idx === state.currentIndex) return;
+    let score = 0;
+    const sLang = (s.language || "").toLowerCase();
+    const sCat = (s.category || "").toLowerCase();
+    const sAlb = cleanAlbumName(s.album).toLowerCase();
+
+    if (curLang && sLang === curLang) score += 5;
+    if (curCat && sCat === curCat) score += 4;
+    if (curAlb && sAlb === curAlb) score += 1;
+    if (state.offlineIds && state.offlineIds.has(s.id)) score += 3;
+    if (recentAutoDjHistory.includes(s.id)) score -= 12;
+
+    score += Math.random() * 2.5;
+
+    if (score > bestScore) {
+      bestScore = score;
+      candidates = [idx];
+    } else if (Math.abs(score - bestScore) < 0.5) {
+      candidates.push(idx);
+    }
+  });
+
+  return candidates.length
+    ? candidates[Math.floor(Math.random() * candidates.length)]
+    : (state.currentIndex + 1) % state.songs.length;
+}
+
+function injectAutoDjToggleInProCard() {
+  const proCard = document.getElementById("adProToolsCard") || document.getElementById("eqTab");
+  if (!proCard || document.getElementById("adAutoDjRow")) return;
+
+  const row = document.createElement("div");
+  row.id = "adAutoDjRow";
+  row.style.cssText = "display:flex;align-items:center;justify-content:space-between;margin-top:16px;padding:10px 12px;border-radius:12px;background:rgba(6,182,212,0.12);border:1px solid rgba(56,189,248,0.35);";
+  row.innerHTML = `
+    <div style="display:flex;align-items:center;gap:8px;">
+      <span style="font-size:16px;">🎧</span>
+      <div>
+        <div style="font-size:13px;font-weight:700;color:#f3e8ff;">Auto-DJ Smart Queue</div>
+        <div style="font-size:10.5px;color:#7dd3fc;">Plays mood & language matched next track</div>
+      </div>
+    </div>
+    <label class="switch" style="transform:scale(0.9);">
+      <input type="checkbox" id="autoDjToggle" ${state.autoDjEnabled ? "checked" : ""}>
+      <span class="slider round"></span>
+    </label>
+  `;
+  proCard.appendChild(row);
+
+  document.getElementById("autoDjToggle").onchange = e => {
+    state.autoDjEnabled = e.target.checked;
+    localStorage.setItem("ad_music_autodj", state.autoDjEnabled ? "1" : "0");
+    showToast(state.autoDjEnabled ? "🎧 Auto-DJ Smart Queue ON" : "Auto-DJ OFF");
+  };
+}
+
+function injectVolumeCloneInEq() {
+  const eqTab = document.getElementById("eqTab");
+  const mainVol = document.getElementById("volSlider");
+  if (!eqTab || !mainVol || document.getElementById("eqVolCloneCard")) return;
+
+  const card = document.createElement("div");
+  card.id = "eqVolCloneCard";
+  card.className = "ad-pro-card";
+  card.style.marginTop = "12px";
+  card.innerHTML = `
+    <div class="ad-pro-title">
+      <span>🔊 Master Volume</span>
+      <span id="eqCloneVolVal" style="font-size:12px;color:#00f5d4;">${mainVol.value}%</span>
+    </div>
+    <input type="range" id="eqCloneVolSlider" min="0" max="100" step="1" value="${mainVol.value}" style="width:100%;accent-color:#00f5d4;cursor:pointer;">
+  `;
+
+  const proCard = document.getElementById("adProToolsCard");
+  if (proCard) eqTab.insertBefore(card, proCard);
+  else eqTab.appendChild(card);
+
+  const cloneVol = document.getElementById("eqCloneVolSlider");
+  cloneVol.oninput = () => {
+    syncAllVolumeUI(cloneVol.value, true);
+    saveProAudioSettings();
+    const rect = cloneVol.getBoundingClientRect();
+    const ratio = Number(cloneVol.value || 0) / 100;
+    const x = rect.left + 8 + ratio * (rect.width - 16);
+    const y = Math.max(28, rect.top + rect.height / 2 - 42);
+    for (let i = 0; i < 6; i++) {
+      const sp = document.createElement("span");
+      sp.className = "ad-vol-spark";
+      const angle = -Math.PI + Math.random() * Math.PI;
+      const dist = 16 + Math.random() * 28;
+      sp.style.left = `${x}px`;
+      sp.style.top = `${y}px`;
+      sp.style.setProperty("--dx", `${Math.cos(angle) * dist}px`);
+      sp.style.setProperty("--dy", `${Math.sin(angle) * dist - 8}px`);
+      document.body.appendChild(sp);
+      setTimeout(() => sp.remove(), 550);
+    }
+  };
+}
+
+function audioBufferToWavBlob(audioBuffer) {
+  const numChannels = audioBuffer.numberOfChannels;
+  const sampleRate = audioBuffer.sampleRate;
+  const length = audioBuffer.length * numChannels * 2;
+  const buffer = new ArrayBuffer(44 + length);
+  const view = new DataView(buffer);
+
+  function writeStr(offset, str) {
+    for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+  }
+
+  writeStr(0, "RIFF");
+  view.setUint32(4, 36 + length, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * numChannels * 2, true);
+  view.setUint16(32, numChannels * 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, "data");
+  view.setUint32(40, length, true);
+
+  let offset = 44;
+  const channels = [];
+  for (let c = 0; c < numChannels; c++) channels.push(audioBuffer.getChannelData(c));
+
+  for (let i = 0; i < audioBuffer.length; i++) {
+    for (let c = 0; c < numChannels; c++) {
+      const sample = Math.max(-1, Math.min(1, channels[c][i]));
+      view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7FFF, true);
+      offset += 2;
+    }
+  }
+  return new Blob([buffer], { type: "audio/wav" });
+}
+
+function openRingtoneCutterModal() {
+  if (state.isRadioMode) {
+    showToast("Switch to Music mode to cut ringtone");
+    return;
+  }
+  const song = state.songs?.[state.currentIndex];
+  if (!song || !audio.src || !audio.duration || isNaN(audio.duration)) {
+    showToast("Play a song first to cut ringtone");
+    return;
+  }
+
+  document.getElementById("adRingtoneModal")?.remove();
+
+  const maxDur = Math.floor(audio.duration);
+  const initialStart = Math.min(Math.floor(audio.currentTime || 0), Math.max(0, maxDur - 15));
+  let clipLen = 20;
+  let previewTimer = null;
+
+  const modal = document.createElement("div");
+  modal.id = "adRingtoneModal";
+  modal.style.cssText = `
+    position:fixed; inset:0; z-index:99996; background:rgba(4,7,18,0.88);
+    backdrop-filter:blur(10px); display:flex; align-items:center; justify-content:center; padding:16px;
+  `;
+  modal.innerHTML = `
+    <div style="width:100%;max-width:390px;background:#100c24;border:1px solid rgba(168,85,247,0.45);border-radius:20px;padding:18px;color:#f8fafc;box-shadow:0 20px 50px rgba(0,0,0,0.8);">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;font-size:16px;color:#e9d5ff;">✂️ Ringtone / Clip Cutter</h3>
+        <button id="closeRtModal" style="background:rgba(255,255,255,0.1);border:none;color:#fff;width:28px;height:28px;border-radius:50%;cursor:pointer;">✕</button>
+      </div>
+      <div style="font-size:12.5px;color:#38bdf8;font-weight:600;margin-bottom:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+        🎵 ${song.title}
+      </div>
+
+      <div style="margin-bottom:12px;">
+        <div style="display:flex;justify-content:space-between;font-size:12px;color:#cbd5e1;margin-bottom:6px;">
+          <span>Start Position</span>
+          <strong id="rtStartLabel" style="color:#00f5d4;">${formatTime(initialStart)}</strong>
+        </div>
+        <input type="range" id="rtStartSlider" min="0" max="${Math.max(1, maxDur - 5)}" value="${initialStart}" style="width:100%;accent-color:#a855f7;">
+      </div>
+
+      <div style="margin-bottom:14px;">
+        <div style="font-size:12px;color:#cbd5e1;margin-bottom:6px;">Clip Duration</div>
+        <div style="display:flex;gap:8px;">
+          <button class="ad-mini-pill rt-len-btn" data-len="15">15 sec</button>
+          <button class="ad-mini-pill rt-len-btn active" data-len="20">20 sec</button>
+          <button class="ad-mini-pill rt-len-btn" data-len="30">30 sec</button>
+        </div>
+      </div>
+
+      <div id="rtStatusText" style="font-size:11.5px;color:#c084fc;text-align:center;min-height:18px;margin-bottom:10px;">
+        Ready to trim & download
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:10px;">
+        <button id="rtPreviewBtn" style="padding:10px;border-radius:12px;border:1px solid rgba(56,189,248,0.5);background:rgba(56,189,248,0.16);color:#7dd3fc;font-weight:700;font-size:13px;cursor:pointer;">
+          ▶ Preview
+        </button>
+        <button id="rtDownloadBtn" style="padding:10px;border-radius:12px;border:none;background:linear-gradient(135deg,#9333ea,#06b6d4);color:#fff;font-weight:700;font-size:13px;cursor:pointer;">
+          ⬇ Save Ringtone
+        </button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+
+  const startSlider = document.getElementById("rtStartSlider");
+  const startLabel = document.getElementById("rtStartLabel");
+  const statusText = document.getElementById("rtStatusText");
+
+  startSlider.oninput = () => {
+    startLabel.textContent = formatTime(Number(startSlider.value));
+  };
+
+  modal.querySelectorAll(".rt-len-btn").forEach(btn => {
+    btn.onclick = () => {
+      modal.querySelectorAll(".rt-len-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      clipLen = Number(btn.dataset.len);
+    };
+  });
+
+  document.getElementById("rtPreviewBtn").onclick = () => {
+    clearTimeout(previewTimer);
+    const startSec = Number(startSlider.value);
+    audio.currentTime = startSec;
+    audio.play();
+    setPlayingState(true);
+    statusText.textContent = `Playing ${clipLen}s preview from ${formatTime(startSec)}...`;
+    previewTimer = setTimeout(() => {
+      audio.pause();
+      setPlayingState(false);
+      statusText.textContent = "Preview finished";
+    }, clipLen * 1000);
+  };
+
+  document.getElementById("rtDownloadBtn").onclick = async () => {
+    const btn = document.getElementById("rtDownloadBtn");
+    btn.disabled = true;
+    btn.textContent = "Cutting...";
+    statusText.textContent = "Decoding & trimming audio clip...";
+
+    try {
+      const startSec = Number(startSlider.value);
+      const res = await fetch(audio.src);
+      const arrayBuf = await res.arrayBuffer();
+      const decodeCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const decoded = await decodeCtx.decodeAudioData(arrayBuf);
+
+      const sr = decoded.sampleRate;
+      const startSample = Math.floor(startSec * sr);
+      const endSample = Math.min(decoded.length, Math.floor((startSec + clipLen) * sr));
+      const frameCount = Math.max(1, endSample - startSample);
+
+      const trimmed = decodeCtx.createBuffer(decoded.numberOfChannels, frameCount, sr);
+      for (let ch = 0; ch < decoded.numberOfChannels; ch++) {
+        const srcData = decoded.getChannelData(ch);
+        const dstData = trimmed.getChannelData(ch);
+        for (let i = 0; i < frameCount; i++) {
+          let gain = 1;
+          const fadeSamples = Math.floor(sr * 0.15);
+          if (i < fadeSamples) gain = i / fadeSamples;
+          else if (i > frameCount - fadeSamples) gain = (frameCount - i) / fadeSamples;
+          dstData[i] = srcData[startSample + i] * gain;
+        }
+      }
+
+      const wavBlob = audioBufferToWavBlob(trimmed);
+      const dlUrl = URL.createObjectURL(wavBlob);
+      const a = document.createElement("a");
+      const safeName = (song.title || "AD_Ringtone").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 28);
+      a.href = dlUrl;
+      a.download = `${safeName}_Ringtone_${clipLen}s.wav`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(dlUrl), 3000);
+
+      statusText.textContent = "✅ Ringtone saved to Downloads!";
+      showToast("✂️ Ringtone saved!");
+    } catch (_) {
+      statusText.textContent = "⚠️ Could not cut cloud stream (download track offline first)";
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "⬇ Save Ringtone";
+    }
+  };
+
+  const closeModal = () => {
+    clearTimeout(previewTimer);
+    modal.remove();
+  };
+  document.getElementById("closeRtModal").onclick = closeModal;
+  modal.onclick = e => { if (e.target === modal) closeModal(); };
+}
+
+function injectRingtoneButtonInPlayer() {
+  const offlineBtn = document.getElementById("offlineBtn");
+  if (!offlineBtn || document.getElementById("ringtoneCutBtn")) return;
+
+  const btn = offlineBtn.cloneNode(false);
+  btn.id = "ringtoneCutBtn";
+  btn.title = "Cut Ringtone (15s-30s)";
+  btn.innerHTML = "✂️";
+  btn.style.fontSize = "15px";
+  offlineBtn.parentElement.insertBefore(btn, offlineBtn.nextSibling);
+  btn.onclick = openRingtoneCutterModal;
+  syncPlayerModeControls(state.isRadioMode);
+}
+
+/* ==================== VISUALIZER, DANCER & MEDIA SESSION ==================== */
+function initCircularVisualizer() {
+  const coverImg = document.getElementById("playerCoverImg");
+  const coverFb = document.getElementById("playerCoverFallback");
+  if (!coverImg || !coverFb || document.getElementById("visualizerRingCanvas")) return;
+
+  const parent = coverImg.parentElement;
+  parent.style.cssText = `
+    position: relative; width: 260px; height: 260px; margin: 4px auto;
+    background: transparent !important; border: none !important; box-shadow: none !important; overflow: visible !important;
+  `;
+
+  [coverImg, coverFb].forEach(el => {
+    el.style.position = "absolute";
+    el.style.top = "50%";
+    el.style.left = "50%";
+    el.style.transform = "translate(-50%, -50%)";
+    el.style.width = "152px";
+    el.style.height = "152px";
+    el.style.borderRadius = "50%";
+    el.style.objectFit = "cover";
+    el.style.zIndex = "2";
+    el.style.margin = "0";
+    el.style.boxShadow = "0 0 24px rgba(0, 245, 212, 0.35), 0 0 36px rgba(168, 85, 247, 0.35)";
+    el.style.border = "2.5px solid rgba(255, 255, 255, 0.22)";
+  });
+
+  coverImg.style.display = "none";
+  coverFb.style.display = "flex";
+  coverFb.style.alignItems = "center";
+  coverFb.style.justifyContent = "center";
+
+  visCanvas = document.createElement("canvas");
+  visCanvas.id = "visualizerRingCanvas";
+  visCanvas.width = 290;
+  visCanvas.height = 290;
+  visCanvas.style.cssText = `
+    position: absolute; width: 270px; height: 270px; top: 50%; left: 50%;
+    transform: translate(-50%, -50%); z-index: 1; pointer-events: none;
+  `;
+  parent.insertBefore(visCanvas, coverImg);
+  visCtx = visCanvas.getContext("2d");
+  drawStaticRing();
+}
+
+function drawStaticRing() {
+  if (!visCtx) return;
+  const cx = 145, cy = 145, radius = 85;
+  visCtx.clearRect(0, 0, 290, 290);
+  const grad = visCtx.createLinearGradient(30, 145, 260, 145);
+  grad.addColorStop(0, "#00f5d4");
+  grad.addColorStop(0.5, "#38bdf8");
+  grad.addColorStop(1, "#a855f7");
+  visCtx.beginPath();
+  visCtx.arc(cx, cy, radius, 0, Math.PI * 2);
+  visCtx.strokeStyle = grad;
+  visCtx.lineWidth = 2.5;
+  visCtx.stroke();
+}
+
+function startVisualizerLoop() {
+  if (visAnimId) cancelAnimationFrame(visAnimId);
+  const bars = 80;
+  const freqData = analyserNode ? new Uint8Array(analyserNode.frequencyBinCount) : null;
+
+  function renderFrame() {
+    if (!state.isPlaying) {
+      drawStaticRing();
+      visAnimId = null;
+      return;
+    }
+    visCtx.clearRect(0, 0, 290, 290);
+    const cx = 145, cy = 145, baseRadius = 85;
+    visPhase += 0.085;
+
+    if (!state.isRadioMode && analyserNode && freqData) {
+      analyserNode.getByteFrequencyData(freqData);
+    }
+
+    const grad = visCtx.createLinearGradient(30, 145, 260, 145);
+    grad.addColorStop(0, "#00f5d4");
+    grad.addColorStop(0.45, "#22d3ee");
+    grad.addColorStop(0.55, "#818cf8");
+    grad.addColorStop(1, "#a855f7");
+
+    visCtx.beginPath();
+    visCtx.arc(cx, cy, baseRadius - 2, 0, Math.PI * 2);
+    visCtx.strokeStyle = grad;
+    visCtx.lineWidth = 2.5;
+    visCtx.stroke();
+
+    visCtx.lineCap = "round";
+    visCtx.lineWidth = 2.6;
+    visCtx.strokeStyle = grad;
+
+    for (let i = 0; i < bars; i++) {
+      const angle = (i / bars) * Math.PI * 2 - Math.PI / 2;
+      const mirrorIdx = i < bars / 2 ? i : bars - i;
+      let barHeight = 5;
+
+      if (!state.isRadioMode && freqData) {
+        const bin = Math.floor((mirrorIdx / (bars / 2)) * (freqData.length * 0.65));
+        const val = freqData[bin] || 0;
+        barHeight = 5 + (val / 255) * 40;
+      } else {
+        const beat = Math.pow(Math.sin(visPhase * 1.4) * 0.5 + 0.5, 2);
+        const harmonic = Math.abs(Math.sin(mirrorIdx * 0.42 + visPhase)) * Math.abs(Math.cos(mirrorIdx * 0.25 - visPhase * 1.3));
+        barHeight = 5 + (harmonic * 32) + (beat * 11);
+      }
+
+      const x1 = cx + Math.cos(angle) * (baseRadius + 2);
+      const y1 = cy + Math.sin(angle) * (baseRadius + 2);
+      const x2 = cx + Math.cos(angle) * (baseRadius + 2 + barHeight);
+      const y2 = cy + Math.sin(angle) * (baseRadius + 2 + barHeight);
+
+      visCtx.beginPath();
+      visCtx.moveTo(x1, y1);
+      visCtx.lineTo(x2, y2);
+      visCtx.stroke();
+    }
+
+    visAnimId = requestAnimationFrame(renderFrame);
+  }
+  renderFrame();
+}
+
+function setupCircleDancer() {
+  const coverImg = document.getElementById("playerCoverImg");
+  const coverFb = document.getElementById("playerCoverFallback");
+  if (!coverImg || !coverFb || document.getElementById("adDancerOverlay")) return;
+
+  const parent = coverImg.parentElement;
+  let dancerActive = false;
+  let dancerAnimId = null;
+  let dancerFreqData = null;
+  let dancePhase = 0;
+
+  const overlay = document.createElement("div");
+  overlay.id = "adDancerOverlay";
+  overlay.innerHTML = `
+    <div class="ad-dancer-floor" id="adDancerFloor"></div>
+    <span class="ad-dancer-note" style="top:24px;left:26px;">♪</span>
+    <span class="ad-dancer-note" style="top:28px;right:24px;animation-delay:0.6s;color:#e879f9;">♫</span>
+    <svg id="adDancerSvg" viewBox="0 0 120 120" width="118" height="118" style="z-index:2;overflow:visible;">
+      <defs>
+        <linearGradient id="neonManGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#00f5d4"/>
+          <stop offset="50%" stop-color="#38bdf8"/>
+          <stop offset="100%" stop-color="#c084fc"/>
+        </linearGradient>
+      </defs>
+      <g id="dancerBodyGroup" stroke="url(#neonManGrad)" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round" fill="none">
+        <g id="dancerHead">
+          <circle cx="60" cy="26" r="10.5" fill="rgba(0,245,212,0.18)"/>
+          <path d="M 48 25 A 12 12 0 0 1 72 25" stroke="#f0abfc" stroke-width="3.2"/>
+          <circle cx="48" cy="26" r="3" fill="#00f5d4" stroke="none"/>
+          <circle cx="72" cy="26" r="3" fill="#00f5d4" stroke="none"/>
+        </g>
+        <path id="dancerTorso" d="M 60 38 L 60 66" stroke-width="6"/>
+        <polyline id="dancerLeftArm" points="60,44 43,36 33,22"/>
+        <polyline id="dancerRightArm" points="60,44 77,52 89,40"/>
+        <polyline id="dancerLeftLeg" points="60,66 47,84 41,102"/>
+        <polyline id="dancerRightLeg" points="60,66 74,83 81,101"/>
+      </g>
+    </svg>
+  `;
+  parent.appendChild(overlay);
+
+  function startDancerLoop() {
+    if (dancerAnimId) cancelAnimationFrame(dancerAnimId);
+    const bodyG = document.getElementById("dancerBodyGroup");
+    const headG = document.getElementById("dancerHead");
+    const leftArm = document.getElementById("dancerLeftArm");
+    const rightArm = document.getElementById("dancerRightArm");
+    const leftLeg = document.getElementById("dancerLeftLeg");
+    const rightLeg = document.getElementById("dancerRightLeg");
+    const floor = document.getElementById("adDancerFloor");
+
+    function animateDance() {
+      if (!dancerActive) return;
+      dancerAnimId = requestAnimationFrame(animateDance);
+
+      const isPlayingNow = Boolean(state.isPlaying);
+      let beatPower = 0;
+
+      if (isPlayingNow && !state.isRadioMode && analyserNode) {
+        if (!dancerFreqData || dancerFreqData.length !== analyserNode.frequencyBinCount) {
+          dancerFreqData = new Uint8Array(analyserNode.frequencyBinCount);
+        }
+        analyserNode.getByteFrequencyData(dancerFreqData);
+        let low = 0;
+        for (let i = 1; i < 7; i++) low += dancerFreqData[i] || 0;
+        beatPower = Math.max(0, (low / 6 - 95) / 145);
+      } else if (isPlayingNow) {
+        beatPower = 0.45 + Math.sin(dancePhase * 1.6) * 0.35;
+      }
+
+      dancePhase += isPlayingNow ? (0.11 + beatPower * 0.09) : 0.025;
+      const bounceY = isPlayingNow ? Math.abs(Math.sin(dancePhase)) * (5 + beatPower * 7) : Math.sin(dancePhase) * 1.5;
+      const swayX = Math.sin(dancePhase * 0.5) * (isPlayingNow ? 4.5 : 1);
+      const groove = Math.sin(dancePhase);
+      const oppGroove = Math.cos(dancePhase);
+
+      bodyG?.setAttribute("transform", `translate(${swayX.toFixed(1)}, ${(-bounceY).toFixed(1)})`);
+      headG?.setAttribute("transform", `rotate(${(groove * (isPlayingNow ? 10 : 2)).toFixed(1)} 60 36)`);
+
+      leftArm?.setAttribute("points", `60,44 ${(42 + groove * 4).toFixed(1)},${(38 - oppGroove * 8 - beatPower * 6).toFixed(1)} ${(30 + oppGroove * 9).toFixed(1)},${(20 + groove * 12 - beatPower * 10).toFixed(1)}`);
+      rightArm?.setAttribute("points", `60,44 ${(78 + groove * 4).toFixed(1)},${(38 + oppGroove * 8 - beatPower * 6).toFixed(1)} ${(90 + oppGroove * 9).toFixed(1)},${(22 - groove * 12 - beatPower * 10).toFixed(1)}`);
+      leftLeg?.setAttribute("points", `60,66 ${(46 - Math.abs(groove) * 5).toFixed(1)},${(83 + bounceY * 0.35).toFixed(1)} ${(39 - groove * 6).toFixed(1)},${(102 - Math.max(0, groove) * (5 + beatPower * 6)).toFixed(1)}`);
+      rightLeg?.setAttribute("points", `60,66 ${(74 + Math.abs(oppGroove) * 5).toFixed(1)},${(83 + bounceY * 0.35).toFixed(1)} ${(81 - groove * 6).toFixed(1)},${(102 - Math.max(0, -groove) * (5 + beatPower * 6)).toFixed(1)}`);
+      if (floor) floor.style.transform = `scaleX(${(0.85 + beatPower * 0.35).toFixed(2)})`;
+    }
+    animateDance();
+  }
+
+  function handleCircleTap(e) {
+    e.stopPropagation();
+    dancerActive = !dancerActive;
+    overlay.classList.toggle("active", dancerActive);
+    if (dancerActive) startDancerLoop();
+    else if (dancerAnimId) {
+      cancelAnimationFrame(dancerAnimId);
+      dancerAnimId = null;
+    }
+  }
+
+  coverImg.style.cursor = "pointer";
+  coverFb.style.cursor = "pointer";
+  coverImg.addEventListener("click", handleCircleTap);
+  coverFb.addEventListener("click", handleCircleTap);
+}
+
+function startBeatRingVisualizer() {
+  let ringData = null;
+  function animateRing() {
+    requestAnimationFrame(animateRing);
+    const disc = document.getElementById("playerCoverImg")?.parentElement;
+    if (!disc) return;
+    if (!analyserNode || (audio.paused && !state.isRadioMode)) {
+      disc.classList.remove("beat-ring-active");
+      return;
+    }
+    if (!ringData || ringData.length !== analyserNode.frequencyBinCount) {
+      ringData = new Uint8Array(analyserNode.frequencyBinCount);
+    }
+    analyserNode.getByteFrequencyData(ringData);
+    let lowSum = 0;
+    for (let i = 1; i < 7; i++) lowSum += ringData[i] || 0;
+    const avg = lowSum / 6;
+    if (avg > 125) {
+      const intensity = (avg - 125) / 130;
+      disc.classList.add("beat-ring-active");
+      disc.style.setProperty("--beat-glow", `${(intensity * 26).toFixed(1)}px`);
+      disc.style.setProperty("--beat-scale", `${(intensity * 0.045).toFixed(3)}`);
+    } else {
+      disc.style.setProperty("--beat-glow", "0px");
+      disc.style.setProperty("--beat-scale", "0");
+    }
+  }
+  animateRing();
+}
+
+function updateLockScreenMetadata() {
+  if (!("mediaSession" in navigator)) return;
+  try {
+    if (state.isRadioMode) {
+      const list = getVisibleRadios();
+      const rad = list[state.radioIndex];
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: rad ? rad.name : "Live FM Radio",
+        artist: "AD Music • Live Radio",
+        album: rad?.lang || "FM Stream",
+        artwork: [{ src: rad?.logoUrl || "logo.png", sizes: "512x512", type: "image/png" }]
+      });
+    } else {
+      const song = state.songs?.[state.currentIndex];
+      if (!song) return;
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: song.title || "AD Music Track",
+        artist: song.artist || song.language || "AD Music",
+        album: song.album || "AD Music Library",
+        artwork: [{ src: song.coverUrl || "logo.png", sizes: "512x512", type: "image/png" }]
+      });
+    }
+  } catch (_) {}
+}
+
+function initLockScreenHandlers() {
+  if (!("mediaSession" in navigator)) return;
+  try {
+    navigator.mediaSession.setActionHandler("play", () => document.getElementById("playPauseBtn")?.click());
+    navigator.mediaSession.setActionHandler("pause", () => document.getElementById("playPauseBtn")?.click());
+    navigator.mediaSession.setActionHandler("previoustrack", () => document.getElementById("prevBtn")?.click());
+    navigator.mediaSession.setActionHandler("nexttrack", () => document.getElementById("nextBtn")?.click());
+  } catch (_) {}
+
+  audio.addEventListener("play", () => {
+    updateLockScreenMetadata();
+    if (typeof syncDriveModeInfo === "function") syncDriveModeInfo();
+  });
+  radioAudio.addEventListener("play", () => {
+    updateLockScreenMetadata();
+    if (typeof syncDriveModeInfo === "function") syncDriveModeInfo();
+  });
+}
+
+/* ==================== LIBRARY, RADIO & PLAYBACK ==================== */
+function jsonpRequest(url) {
+  return new Promise((resolve, reject) => {
+    const cbName = "ad_cb_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
+    const script = document.createElement("script");
+    window[cbName] = data => {
+      delete window[cbName];
+      script.remove();
+      resolve(data);
+    };
+    script.onerror = () => {
+      delete window[cbName];
+      script.remove();
+      reject(new Error("JSONP request failed"));
+    };
+    script.src = `${url}&callback=${cbName}`;
+    document.body.appendChild(script);
+  });
+}
+
+async function handleAuth() {
+  const email = document.getElementById("authEmail").value.trim();
+  const name = document.getElementById("authName").value.trim();
+  const accessCode = document.getElementById("authCode").value.trim();
+  const errEl = document.getElementById("authError");
+  errEl.textContent = "";
+
+  try {
+    const res = await fetch(GAS_WEBAPP_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action: "auth", email, name, accessCode, deviceId: state.deviceId })
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      errEl.textContent = data.error || "Sign in failed";
+      return;
+    }
+    state.user = data.user;
+    localStorage.setItem("admusic_user", JSON.stringify(data.user));
+    document.getElementById("authScreen").classList.add("hidden");
+    renderProfile();
+    loadSongs();
+  } catch (_) {
+    errEl.textContent = "Network error. Check Apps Script URL.";
+  }
+}
+
+async function loadSongs() {
+  setServerStatus("WAITING");
+  const cached = localStorage.getItem("admusic_songs_meta");
+  if (cached) {
+    try {
+      state.allSongs = JSON.parse(cached);
+      applyLanguageAndCategoryFilter(false);
+    } catch (_) {}
+  }
+
+  try {
+    const url = `${GAS_WEBAPP_URL}?action=getLibrary&email=${encodeURIComponent(state.user.email)}&deviceId=${encodeURIComponent(state.deviceId)}`;
+    const data = await jsonpRequest(url);
+    if (!data.ok) {
+      if (data.error === "DEVICE_MISMATCH") {
+        alert("Yeh account kisi aur device par login ho gaya hai.");
+        signOut();
+      } else if (data.error && data.error.includes("Unauthorized")) {
+        signOut();
+      }
+      return;
+    }
+
+    if (data.broadcast) {
+      state.broadcast = data.broadcast;
+      localStorage.setItem("admusic_last_broadcast", JSON.stringify(data.broadcast));
+      updateBroadcastRedDot();
+    }
+    if (typeof data.masterVolumeCap === "number") {
+      state.masterVolumeCap = Math.max(0, Math.min(100, Number(data.masterVolumeCap)));
+      localStorage.setItem("admusic_master_vol_cap", String(state.masterVolumeCap));
+      window.applyEffectiveVolume();
+    }
+
+    state.allSongs = (data.songs || []).map(s => {
+      const meta = `${s.album || ""} ${s.category || ""} ${s.title || ""}`;
+      return { ...s, language: detectLanguage(meta), category: detectCategory(meta) };
+    });
+
+    if (Array.isArray(data.radios) && data.radios.length > 0) {
+      const sheetRadios = data.radios.filter(r => r.active !== false);
+      const sheetUrls = new Set(sheetRadios.map(r => (r.streamUrl || r.url || "").trim()));
+      const extraDefaults = DEFAULT_RADIOS.filter(d => !sheetUrls.has(d.streamUrl.trim()));
+      state.radios = [...sheetRadios, ...extraDefaults];
+    }
+
+    saveSongsCacheSafely(state.allSongs);
+    setServerStatus("READY");
+    const isFirstTime = !localStorage.getItem("admusic_pref_done");
+    applyLanguageAndCategoryFilter(isFirstTime);
+    if (!isFirstTime) restoreLastPlayedTrack();
+    if (state.user.role === "ADMIN") loadAdminData();
+  } catch (_) {
+    if (state.allSongs.length) {
+      setServerStatus("READY");
+      const isFirstTime = !localStorage.getItem("admusic_pref_done");
+      applyLanguageAndCategoryFilter(isFirstTime);
+    }
+  }
+}
+
+function saveSongsCacheSafely(songs) {
+  Object.keys(localStorage).forEach(k => {
+    if (k.startsWith("admusic_cached_songs_")) localStorage.removeItem(k);
+  });
+  const compact = songs.map(s => ({
+    id: s.id,
+    title: s.title,
+    artist: s.artist,
+    album: cleanAlbumName(s.album),
+    category: s.category,
+    language: s.language,
+    sourceType: s.sourceType,
+    fileId: s.fileId,
+    audioUrl: s.sourceType === "CLOUD" ? s.audioUrl : "",
+    coverUrl: s.coverUrl
+  }));
+  try {
+    localStorage.setItem("admusic_songs_meta", JSON.stringify(compact));
+  } catch (_) {}
+}
+
+async function resolveAudioSrc(song) {
+  if (!song) return "";
+
+  const savedBlob = await getBlobFromOfflineDB(song.id);
+  if (savedBlob) {
+    state.offlineIds.add(song.id);
+    if (state.blobCache.has(song.id)) return state.blobCache.get(song.id);
+    const localUrl = URL.createObjectURL(savedBlob);
+    state.blobCache.set(song.id, localUrl);
+    return localUrl;
+  }
+
+  if (state.offlineIds.has(song.id) && "caches" in window) {
+    const cache = await caches.open("admusic-offline-v1");
+    const match = await cache.match(`/offline-track/${song.id}`);
+    if (match) {
+      const blob = await match.blob();
+      await saveBlobToOfflineDB(song.id, blob);
+      return URL.createObjectURL(blob);
+    }
+  }
+
+  if (state.blobCache.has(song.id)) return state.blobCache.get(song.id);
+  if (song.sourceType === "CLOUD" && song.audioUrl) return song.audioUrl;
+
+  const url = `${GAS_WEBAPP_URL}?action=streamAudio&email=${encodeURIComponent(state.user.email)}&deviceId=${encodeURIComponent(state.deviceId)}&fileId=${encodeURIComponent(song.fileId)}`;
+  const data = await jsonpRequest(url);
+  if (!data.ok) throw new Error(data.error || "Stream failed");
+
+  const mime = data.mimeType || "audio/webm";
+  const res = await fetch(`data:${mime};base64,${data.base64}`);
+  const blob = await res.blob();
+  await saveBlobToOfflineDB(song.id, blob);
+
+  const blobUrl = URL.createObjectURL(blob);
+  state.blobCache.set(song.id, blobUrl);
+  return blobUrl;
+}
+
+async function autoCacheCategoryAlbums(tracksPerAlbum = 3) {
+  const toggle = document.getElementById("preloadToggle");
+  if (toggle && !toggle.checked) return;
+
+  const token = ++autoCacheRunToken;
+  const albumGroups = {};
+  state.songs.forEach(s => {
+    const alb = cleanAlbumName(s.album);
+    if (!albumGroups[alb]) albumGroups[alb] = [];
+    if (albumGroups[alb].length < tracksPerAlbum) albumGroups[alb].push(s);
+  });
+
+  for (const song of Object.values(albumGroups).flat()) {
+    if (token !== autoCacheRunToken) return;
+    if (state.offlineIds.has(song.id)) continue;
+    try {
+      await resolveAudioSrc(song);
+      if (state.serverReady) setServerStatus("READY");
+      renderLibrary();
+    } catch (_) {}
+  }
+}
+
+function preloadUpcomingTracks(currentIdx) {
+  const toggle = document.getElementById("preloadToggle");
+  if (!toggle || !toggle.checked || !state.songs.length) return;
+  clearTimeout(window._preloadTimer);
+  window._preloadTimer = setTimeout(() => {
+    [1, 2, 3].forEach(offset => {
+      const nextIdx = (currentIdx + offset) % state.songs.length;
+      const nextSong = state.songs[nextIdx];
+      if (nextSong && !state.offlineIds.has(nextSong.id)) {
+        resolveAudioSrc(nextSong)
+          .then(() => {
+            if (state.serverReady) setServerStatus("READY");
+            renderLibrary();
+          })
+          .catch(() => {});
+      }
+    });
+  }, 1500);
+}
+
 function savePlaybackState() {
   if (state.isRadioMode || state.currentIndex < 0 || !state.songs[state.currentIndex]) return;
   const song = state.songs[state.currentIndex];
@@ -947,322 +2803,20 @@ async function restoreLastPlayedTrack() {
   } catch (_) {}
 }
 
-/* ==================== CORE AUDIO, REAL MUSIC EQUALIZER & LIBRARY ==================== */
-function ensureVersionDisplay() {
-  let verEl = document.getElementById("appVersionBadge");
-  if (!verEl) {
-    const signOutBtn = document.getElementById("signOutBtn");
-    if (signOutBtn && signOutBtn.parentElement) {
-      const row = document.createElement("div");
-      row.style.cssText = "margin-top:12px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.08); display:flex; justify-content:space-between; align-items:center; font-size:12px; color:#94a3b8;";
-      row.innerHTML = `<span>App Version</span><strong id="appVersionBadge" style="color:var(--accent, #14b8a6); letter-spacing:0.5px;">${APP_VERSION}</strong>`;
-      signOutBtn.parentElement.insertAdjacentElement("afterend", row);
-      return;
-    }
-  }
-  if (verEl) verEl.textContent = APP_VERSION;
-}
-
-function applyEffectiveEqToAudio() {
-  if (!eqFilters.length) return;
-  const eqOn = document.getElementById("eqMasterToggle")?.checked ?? true;
-  const fxOn = document.getElementById("fxMasterToggle")?.checked ?? true;
-
-  eqFilters.forEach((f, i) => {
-    const baseGain = eqOn ? (state.eqGains[i] || 0) : 0;
-    const acGain = fxOn ? (state.acousticGains[i] || 0) * 0.65 : 0;
-    const totalGain = Math.max(-15, Math.min(15, baseGain + acGain));
-    if (audioCtx) {
-      f.gain.setTargetAtTime(totalGain, audioCtx.currentTime, 0.015);
-    } else {
-      f.gain.value = totalGain;
-    }
-  });
-}
-
-function initAudioGraph() {
-  if (audioCtx) return;
-  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  sourceNode = audioCtx.createMediaElementSource(audio);
-  gainNode = audioCtx.createGain();
-  compressorNode = audioCtx.createDynamicsCompressor();
-  compressorNode.threshold.value = -22;
-  compressorNode.knee.value = 18;
-  compressorNode.ratio.value = 4;
-  compressorNode.attack.value = 0.005;
-  compressorNode.release.value = 0.15;
-
-  analyserNode = audioCtx.createAnalyser();
-  analyserNode.fftSize = 256;
-
-  let prev = sourceNode;
-  EQ_FREQS.forEach((freq, idx) => {
-    const f = audioCtx.createBiquadFilter();
-    if (idx <= 1) {
-      f.type = "lowshelf";
-    } else if (idx >= EQ_FREQS.length - 2) {
-      f.type = "highshelf";
-    } else {
-      f.type = "peaking";
-      f.Q.value = 1.2;
-    }
-    f.frequency.value = freq;
-    f.gain.value = 0;
-    prev.connect(f);
-    prev = f;
-    eqFilters.push(f);
-  });
-
-  prev.connect(compressorNode);
-  compressorNode.connect(gainNode);
-  gainNode.connect(analyserNode);
-  analyserNode.connect(audioCtx.destination);
-
-  applyEffectiveEqToAudio();
-}
-
-function jsonpRequest(url) {
-  return new Promise((resolve, reject) => {
-    const cbName = "ad_cb_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
-    const script = document.createElement("script");
-    window[cbName] = data => {
-      delete window[cbName];
-      script.remove();
-      resolve(data);
-    };
-    script.onerror = () => {
-      delete window[cbName];
-      script.remove();
-      reject(new Error("JSONP request failed"));
-    };
-    script.src = `${url}&callback=${cbName}`;
-    document.body.appendChild(script);
-  });
-}
-
-async function handleAuth() {
-  const email = document.getElementById("authEmail").value.trim();
-  const name = document.getElementById("authName").value.trim();
-  const accessCode = document.getElementById("authCode").value.trim();
-  const errEl = document.getElementById("authError");
-  errEl.textContent = "";
-
-  try {
-    const res = await fetch(GAS_WEBAPP_URL, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({
-        action: "auth",
-        email,
-        name,
-        accessCode,
-        deviceId: state.deviceId
-      })
-    });
-    const data = await res.json();
-    if (!data.ok) {
-      errEl.textContent = data.error || "Sign in failed";
-      return;
-    }
-    state.user = data.user;
-    localStorage.setItem("admusic_user", JSON.stringify(data.user));
-    document.getElementById("authScreen").classList.add("hidden");
-    renderProfile();
-    loadSongs();
-  } catch (e) {
-    errEl.textContent = "Network error. Check Apps Script URL.";
-  }
-}
-
-async function loadSongs() {
-  setServerStatus("WAITING");
-  const cached = localStorage.getItem("admusic_songs_meta");
-  if (cached) {
-    try {
-      state.allSongs = JSON.parse(cached);
-      applyLanguageAndCategoryFilter(false);
-    } catch (_) {}
-  }
-
-  try {
-    const url = `${GAS_WEBAPP_URL}?action=getLibrary&email=${encodeURIComponent(state.user.email)}&deviceId=${encodeURIComponent(state.deviceId)}`;
-    const data = await jsonpRequest(url);
-    if (!data.ok) {
-      if (data.error === "DEVICE_MISMATCH") {
-        alert("Yeh account kisi aur device par login ho gaya hai.");
-        signOut();
-      } else if (data.error && data.error.includes("Unauthorized")) {
-        signOut();
-      }
-      return;
-    }
-
-    if (data.broadcast) {
-      state.broadcast = data.broadcast;
-      localStorage.setItem("admusic_last_broadcast", JSON.stringify(data.broadcast));
-      updateBroadcastRedDot();
-    }
-if (typeof data.masterVolumeCap === "number") {
-  state.masterVolumeCap = Math.max(0, Math.min(100, Number(data.masterVolumeCap)));
-  localStorage.setItem("admusic_master_vol_cap", String(state.masterVolumeCap));
-  if (typeof window.applyEffectiveVolume === "function") window.applyEffectiveVolume();
-}
-    state.allSongs = (data.songs || []).map(s => {
-      const meta = `${s.album || ""} ${s.category || ""} ${s.title || ""}`;
-      return {
-        ...s,
-        language: detectLanguage(meta),
-        category: detectCategory(meta)
-      };
-    });
-
-    if (Array.isArray(data.radios) && data.radios.length > 0) {
-      const sheetRadios = data.radios.filter(r => r.active !== false);
-      const sheetUrls = new Set(sheetRadios.map(r => (r.streamUrl || r.url || "").trim()));
-      const extraDefaults = DEFAULT_RADIOS.filter(d => !sheetUrls.has(d.streamUrl.trim()));
-      state.radios = [...sheetRadios, ...extraDefaults];
-    }
-    saveSongsCacheSafely(state.allSongs);
-    setServerStatus("READY");
-    const isFirstTime = !localStorage.getItem("admusic_pref_done");
-    applyLanguageAndCategoryFilter(isFirstTime);
-    if (!isFirstTime) restoreLastPlayedTrack();
-    if (state.user.role === "ADMIN") loadAdminData();
-  } catch (e) {
-    if (state.allSongs.length) {
-      setServerStatus("READY");
-      const isFirstTime = !localStorage.getItem("admusic_pref_done");
-      applyLanguageAndCategoryFilter(isFirstTime);
-    }
-  }
-}
-
-function saveSongsCacheSafely(songs) {
-  Object.keys(localStorage).forEach(k => {
-    if (k.startsWith("admusic_cached_songs_")) localStorage.removeItem(k);
-  });
-  const compact = songs.map(s => ({
-    id: s.id,
-    title: s.title,
-    artist: s.artist,
-    album: cleanAlbumName(s.album),
-    category: s.category,
-    language: s.language,
-    sourceType: s.sourceType,
-    fileId: s.fileId,
-    audioUrl: s.sourceType === "CLOUD" ? s.audioUrl : "",
-    coverUrl: s.coverUrl
-  }));
-  try {
-    localStorage.setItem("admusic_songs_meta", JSON.stringify(compact));
-  } catch (_) {}
-}
-
-/* ==================== PLAYBACK, SLIDING-WINDOW CACHE & DECODING ==================== */
-async function resolveAudioSrc(song) {
-  if (!song) return "";
-
-  const savedBlob = await getBlobFromOfflineDB(song.id);
-  if (savedBlob) {
-    state.offlineIds.add(song.id);
-    if (state.blobCache.has(song.id)) return state.blobCache.get(song.id);
-    const localUrl = URL.createObjectURL(savedBlob);
-    state.blobCache.set(song.id, localUrl);
-    return localUrl;
-  }
-
-  if (state.offlineIds.has(song.id) && "caches" in window) {
-    const cache = await caches.open("admusic-offline-v1");
-    const match = await cache.match(`/offline-track/${song.id}`);
-    if (match) {
-      const blob = await match.blob();
-      await saveBlobToOfflineDB(song.id, blob);
-      return URL.createObjectURL(blob);
-    }
-  }
-
-  if (state.blobCache.has(song.id)) {
-    return state.blobCache.get(song.id);
-  }
-  if (song.sourceType === "CLOUD" && song.audioUrl) return song.audioUrl;
-
-  const url = `${GAS_WEBAPP_URL}?action=streamAudio&email=${encodeURIComponent(state.user.email)}&deviceId=${encodeURIComponent(state.deviceId)}&fileId=${encodeURIComponent(song.fileId)}`;
-  const data = await jsonpRequest(url);
-  if (!data.ok) throw new Error(data.error || "Stream failed");
-
-  const mime = data.mimeType || "audio/webm";
-  const res = await fetch(`data:${mime};base64,${data.base64}`);
-  const blob = await res.blob();
-  await saveBlobToOfflineDB(song.id, blob);
-
-  const blobUrl = URL.createObjectURL(blob);
-  state.blobCache.set(song.id, blobUrl);
-  return blobUrl;
-}
-
-async function autoCacheCategoryAlbums(tracksPerAlbum = 3) {
-  const toggle = document.getElementById("preloadToggle");
-  if (toggle && !toggle.checked) return;
-
-  const token = ++autoCacheRunToken;
-  const albumGroups = {};
-
-  state.songs.forEach(s => {
-    const alb = cleanAlbumName(s.album);
-    if (!albumGroups[alb]) albumGroups[alb] = [];
-    if (albumGroups[alb].length < tracksPerAlbum) {
-      albumGroups[alb].push(s);
-    }
-  });
-
-  const queue = Object.values(albumGroups).flat();
-  for (const song of queue) {
-    if (token !== autoCacheRunToken) return;
-    if (state.offlineIds.has(song.id)) continue;
-    try {
-      await resolveAudioSrc(song);
-      if (state.serverReady) setServerStatus("READY");
-      renderLibrary();
-    } catch (_) {}
-  }
-}
-
-function preloadUpcomingTracks(currentIdx) {
-  const toggle = document.getElementById("preloadToggle");
-  if (!toggle || !toggle.checked || !state.songs.length) return;
-  clearTimeout(window._preloadTimer);
-  window._preloadTimer = setTimeout(() => {
-    [1, 2, 3].forEach(offset => {
-      const nextIdx = (currentIdx + offset) % state.songs.length;
-      const nextSong = state.songs[nextIdx];
-      if (nextSong && !state.offlineIds.has(nextSong.id)) {
-        resolveAudioSrc(nextSong)
-          .then(() => {
-            if (state.serverReady) setServerStatus("READY");
-            renderLibrary();
-          })
-          .catch(() => {});
-      }
-    });
-  }, 1500);
-}
-
 async function playSongAtIndex(idx) {
   if (idx < 0 || idx >= state.songs.length) return;
   const token = ++state.playToken;
   initAudioGraph();
   if (audioCtx.state === "suspended") await audioCtx.resume();
+  window.applyEffectiveVolume();
   applyEffectiveEqToAudio();
 
   if (!state.isRadioMode && state.currentIndex >= 0 && state.currentIndex !== idx) {
     const prevSong = state.songs[state.currentIndex];
-    if (prevSong && prevSong.id) {
-      deleteFromOfflineDB(prevSong.id, false);
-    }
+    if (prevSong && prevSong.id) deleteFromOfflineDB(prevSong.id, false);
   }
 
   hardStopRadio();
-
   state.currentIndex = idx;
   state.lastSongIndex = idx;
   state.isRadioMode = false;
@@ -1297,7 +2851,7 @@ async function playSongAtIndex(idx) {
     setPlayingState(true);
     savePlaybackState();
     preloadUpcomingTracks(idx);
-  } catch (err) {
+  } catch (_) {
     if (token === state.playToken) {
       document.getElementById("playerArtist").textContent = `${song.artist} • Tap Play to Retry`;
       setPlayingState(false);
@@ -1342,7 +2896,6 @@ function setPlayingState(playing) {
   if (playing) startVisualizerLoop();
 }
 
-/* ==================== LIVE FM RADIO ENGINE (ALL 36 STATIONS + FAVORITE TOP SORT) ==================== */
 function setRadioStatusBadge(status, subText = "") {
   const artistEl = document.getElementById("playerArtist");
   if (!artistEl) return;
@@ -1371,8 +2924,6 @@ function syncModeSwitchUI(isRadio) {
 function getVisibleRadios() {
   const base = state.radios.length ? state.radios : DEFAULT_RADIOS;
   const visible = base.filter(r => !state.hiddenRadios.has(r.id || r.name));
-
-  // Liked radio stations hamesha list mein sabse upar (top par) dikhenge
   const favFirst = [];
   const rest = [];
   visible.forEach(r => {
@@ -1389,11 +2940,8 @@ function toggleFavoriteRadio(radKey) {
   const activeRad = state.isRadioMode && state.radioIndex >= 0 ? currentList[state.radioIndex] : null;
   const activeKey = activeRad ? (activeRad.id || activeRad.name) : "";
 
-  if (state.favoriteRadios.has(radKey)) {
-    state.favoriteRadios.delete(radKey);
-  } else {
-    state.favoriteRadios.add(radKey);
-  }
+  if (state.favoriteRadios.has(radKey)) state.favoriteRadios.delete(radKey);
+  else state.favoriteRadios.add(radKey);
   localStorage.setItem("admusic_fav_radios", JSON.stringify([...state.favoriteRadios]));
 
   if (activeKey) {
@@ -1540,9 +3088,7 @@ async function playRadioAtIndex(idx, isAutoSkip = false) {
     fallbackList: [`radio-thumbs/${baseId}.png`, `radio-thumbs/${baseId}.jpg`, "logo.png"]
   });
 
-  const volSlider = document.getElementById("volSlider");
-  radioAudio.volume = volSlider ? Number(volSlider.value) / 100 : 1;
-
+  window.applyEffectiveVolume();
   radioAudio.src = stream;
   renderLibrary();
   renderRadioList();
@@ -1564,7 +3110,7 @@ async function playRadioAtIndex(idx, isAutoSkip = false) {
     state.radioSkipCount = 0;
     setRadioStatusBadge("LIVE", rad.genre || "Radio");
     setPlayingState(true);
-  } catch (e) {
+  } catch (_) {
     if (token === state.playToken && state.isRadioMode) {
       clearTimeout(window._radioLoadTimer);
       setPlayingState(false);
@@ -1589,7 +3135,6 @@ function triggerNextRadioAutoSkip(failedName, failedIdx) {
   playRadioAtIndex(failedIdx + 1, true);
 }
 
-/* ==================== ALBUMS & LIBRARY RENDER ==================== */
 function cleanAlbumName(raw) {
   if (!raw) return "Singles";
   const parts = String(raw).split(/[\\/]/).map(p => p.trim()).filter(Boolean);
@@ -1707,7 +3252,6 @@ function renderLibrary() {
   });
 }
 
-/* ==================== OFFLINE DOWNLOAD & FAVORITES ==================== */
 async function saveCurrentOffline() {
   if (state.isRadioMode) return;
   const song = state.songs[state.currentIndex];
@@ -1737,9 +3281,7 @@ async function downloadAlbumOffline(albumName, tracks) {
     state.manualOfflineIds.add(song.id);
     saveManualOfflinePrefs();
     if (state.offlineIds.has(song.id)) continue;
-    try {
-      await resolveAudioSrc(song);
-    } catch (_) {}
+    try { await resolveAudioSrc(song); } catch (_) {}
   }
   updateOfflineCount();
   renderLibrary();
@@ -1768,14 +3310,13 @@ function toggleFavorite(songId) {
 }
 
 function updateUtilityStates(song) {
-  document.getElementById("favBtn").classList.toggle("active-state", state.favorites.has(song.id));
-  document.getElementById("offlineBtn").classList.toggle("active-state", state.manualOfflineIds.has(song.id) || state.offlineIds.has(song.id));
+  document.getElementById("favBtn")?.classList.toggle("active-state", state.favorites.has(song.id));
+  document.getElementById("offlineBtn")?.classList.toggle("active-state", state.manualOfflineIds.has(song.id) || state.offlineIds.has(song.id));
 }
 
-/* ==================== 10-BAND EQUALIZER UI ==================== */
 function initEQUI() {
   const grid = document.getElementById("eqBandsGrid");
-  if (!grid) return;
+  if (!grid || grid.children.length > 0) return;
   EQ_LABELS.forEach((lbl, idx) => {
     const col = document.createElement("div");
     col.className = "eq-band-col";
@@ -1783,11 +3324,13 @@ function initEQUI() {
       <input type="range" min="-12" max="12" step="1" value="0" data-band="${idx}" />
       <span>${lbl}</span>
     `;
-    col.querySelector("input").oninput = e => {
+    const inp = col.querySelector("input");
+    inp.oninput = e => {
       initAudioGraph();
       if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
       state.eqGains[idx] = Number(e.target.value);
       applyEffectiveEqToAudio();
+      saveProAudioSettings();
     };
     grid.appendChild(col);
   });
@@ -1817,9 +3360,7 @@ async function uploadNewSong() {
         body: JSON.stringify({
           action: "uploadSong",
           email: state.user.email,
-          title,
-          artist,
-          album,
+          title, artist, album,
           sourceType: "DRIVE",
           fileName: file.name,
           mimeType: file.type || "audio/webm",
@@ -1838,14 +3379,14 @@ async function uploadNewSong() {
 
 async function loadAdminData() {
   injectAdminBroadcastBox();
+  injectAdminMasterVolumeBox();
   try {
     const url = `${GAS_WEBAPP_URL}?action=getAdminData&email=${encodeURIComponent(state.user.email)}&deviceId=${encodeURIComponent(state.deviceId)}`;
     const data = await jsonpRequest(url);
     if (!data.ok) return;
 
     document.getElementById("pendingCount").textContent = data.pendingSongs.length;
-    const pList = document.getElementById("adminPendingList");
-    pList.innerHTML = data.pendingSongs.map(s => `
+    document.getElementById("adminPendingList").innerHTML = data.pendingSongs.map(s => `
       <div class="admin-row">
         <span>${s.title} (${s.uploadedBy})</span>
         <div>
@@ -1855,16 +3396,14 @@ async function loadAdminData() {
       </div>
     `).join("") || `<div class="muted">No pending songs</div>`;
 
-    const cList = document.getElementById("adminCodesList");
-    cList.innerHTML = data.codes.map(c => `
+    document.getElementById("adminCodesList").innerHTML = data.codes.map(c => `
       <div class="admin-row">
         <span><strong>${c.code}</strong> (${c.role}) • ${c.usedCount}/${c.maxUses} • ${c.status}</span>
         ${c.status === "ACTIVE" ? `<button class="mini-btn" onclick="revokeCode('${c.code}')">Revoke</button>` : ""}
       </div>
     `).join("");
 
-    const uList = document.getElementById("adminUsersList");
-    uList.innerHTML = data.users.map(u => `
+    document.getElementById("adminUsersList").innerHTML = data.users.map(u => `
       <div class="admin-row">
         <div>
           <strong>${u.name}</strong> (${u.role})<br/>
@@ -1920,7 +3459,39 @@ window.toggleBlockUser = async (targetEmail, status) => {
   loadAdminData();
 };
 
-/* ==================== EVENT BINDINGS & TIMERS ==================== */
+/* ==================== EVENT BINDINGS & SPARK / SMOKE EFFECTS ==================== */
+function spawnTrailFx(x, y, theme = "purple", burst = false) {
+  const isCyan = theme === "cyan";
+  const spMid = isCyan ? "#7dd3fc" : "#d8b4fe";
+  const spOuter = isCyan ? "#0284c7" : "#9333ea";
+  const smCore = isCyan ? "rgba(56, 189, 248, 0.55)" : "rgba(192, 132, 252, 0.55)";
+
+  const smoke = document.createElement("span");
+  smoke.className = "ad-trail-smoke";
+  smoke.style.left = `${x}px`;
+  smoke.style.top = `${y}px`;
+  smoke.style.setProperty("--sm-core", smCore);
+  smoke.style.setProperty("--sx", `${(Math.random() - 0.5) * 24}px`);
+  document.body.appendChild(smoke);
+  setTimeout(() => smoke.remove(), 760);
+
+  const count = burst ? 10 : 4;
+  for (let i = 0; i < count; i++) {
+    const spark = document.createElement("span");
+    spark.className = "ad-trail-spark";
+    const angle = Math.random() * Math.PI * 2;
+    const dist = (burst ? 20 : 12) + Math.random() * 22;
+    spark.style.left = `${x}px`;
+    spark.style.top = `${y}px`;
+    spark.style.setProperty("--sp-mid", spMid);
+    spark.style.setProperty("--sp-outer", spOuter);
+    spark.style.setProperty("--dx", `${Math.cos(angle) * dist}px`);
+    spark.style.setProperty("--dy", `${Math.sin(angle) * dist}px`);
+    document.body.appendChild(spark);
+    setTimeout(() => spark.remove(), 520);
+  }
+}
+
 function bindEvents() {
   document.getElementById("authSubmitBtn").onclick = handleAuth;
 
@@ -1974,8 +3545,7 @@ function bindEvents() {
     reactorToggle.onchange = () => {
       if (reactorToggle.checked) {
         hardStopMusic();
-        const targetRad = state.radioIndex >= 0 ? state.radioIndex : 0;
-        playRadioAtIndex(targetRad);
+        playRadioAtIndex(state.radioIndex >= 0 ? state.radioIndex : 0);
       } else {
         hardStopRadio();
         state.isRadioMode = false;
@@ -2052,25 +3622,22 @@ function bindEvents() {
     document.getElementById("loopBtn").classList.toggle("active-state", state.loop);
   };
 
- document.getElementById("volSlider").oninput = e => {
-    const val = Number(e.target.value);
-    document.getElementById("volVal").textContent = val + "%";
-    if (typeof window.applyEffectiveVolume === "function") {
-      window.applyEffectiveVolume(val);
-    } else if (state.isRadioMode) {
-      radioAudio.volume = val / 100;
-    } else {
-      initAudioGraph();
-      gainNode.gain.value = val / 100;
+  document.getElementById("favBtn")?.addEventListener("click", () => {
+    if (state.isRadioMode) {
+      const list = getVisibleRadios();
+      const rad = list[state.radioIndex];
+      if (rad) toggleFavoriteRadio(rad.id || rad.name);
+      return;
     }
-  };
+    const s = state.songs[state.currentIndex];
+    if (s) toggleFavorite(s.id);
+  });
 
-  document.getElementById("boostSlider").oninput = e => {
-    if (state.isRadioMode) return;
-    const val = Number(document.getElementById("volSlider")?.value ?? 25);
-    if (typeof window.applyEffectiveVolume === "function") {
-      window.applyEffectiveVolume(val);
-    }
+  document.getElementById("offlineBtn")?.addEventListener("click", saveCurrentOffline);
+
+  document.getElementById("volSlider").oninput = e => {
+    syncAllVolumeUI(e.target.value, true);
+    saveProAudioSettings();
   };
 
   const seekSlider = document.getElementById("seekSlider");
@@ -2091,7 +3658,7 @@ function bindEvents() {
     document.getElementById("totalTime").textContent = formatTime(audio.duration);
     if (Math.floor(audio.currentTime) % 3 === 0) savePlaybackState();
 
-    if (document.getElementById("silenceSkipToggle").checked && analyserNode && audio.duration - audio.currentTime <= 10) {
+    if (document.getElementById("silenceSkipToggle")?.checked && analyserNode && audio.duration - audio.currentTime <= 10) {
       const data = new Uint8Array(analyserNode.frequencyBinCount);
       analyserNode.getByteFrequencyData(data);
       const avg = data.reduce((a, b) => a + b, 0) / data.length;
@@ -2115,6 +3682,7 @@ function bindEvents() {
     eqMaster.onchange = () => {
       initAudioGraph();
       applyEffectiveEqToAudio();
+      saveProAudioSettings();
     };
   }
 
@@ -2122,7 +3690,11 @@ function bindEvents() {
   if (fxMaster) {
     fxMaster.onchange = () => {
       initAudioGraph();
+      const fxOn = fxMaster.checked;
+      const compVal = Number(document.getElementById("compSlider")?.value || 4);
+      if (compressorNode) compressorNode.ratio.value = fxOn ? Math.max(1, compVal * 1.5) : 1;
       applyEffectiveEqToAudio();
+      saveProAudioSettings();
     };
   }
 
@@ -2136,22 +3708,34 @@ function bindEvents() {
       state.eqGains = [...gains];
       document.querySelectorAll("#eqBandsGrid input").forEach((inp, i) => {
         inp.value = gains[i];
+        updateRangeFill(inp);
       });
       applyEffectiveEqToAudio();
+      saveProAudioSettings();
     };
   });
 
-  document.getElementById("tempoSlider").oninput = e => {
-    audio.playbackRate = Number(e.target.value);
-    document.getElementById("tempoVal").textContent = e.target.value + "x";
-  };
+  const tempoSlider = document.getElementById("tempoSlider");
+  if (tempoSlider) {
+    tempoSlider.oninput = e => {
+      audio.playbackRate = Number(e.target.value);
+      updateRangeFill(e.target);
+      document.getElementById("tempoVal").textContent = Number(e.target.value).toFixed(1) + "x";
+      saveProAudioSettings();
+    };
+  }
 
-  document.getElementById("compSlider").oninput = e => {
-    initAudioGraph();
-    const v = Number(e.target.value);
-    document.getElementById("compVal").textContent = v;
-    compressorNode.ratio.value = Math.max(1, v * 1.5);
-  };
+  const compSlider = document.getElementById("compSlider");
+  if (compSlider) {
+    compSlider.oninput = e => {
+      initAudioGraph();
+      const v = Number(e.target.value);
+      updateRangeFill(e.target);
+      document.getElementById("compVal").textContent = v;
+      if (compressorNode) compressorNode.ratio.value = Math.max(1, v * 1.5);
+      saveProAudioSettings();
+    };
+  }
 
   document.querySelectorAll(".ac-btn").forEach(btn => {
     btn.onclick = () => {
@@ -2159,8 +3743,11 @@ function bindEvents() {
       if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
       document.querySelectorAll(".ac-btn").forEach(b => b.classList.remove("active"));
       btn.classList.add("active");
-      state.acousticGains = [...(ACOUSTIC_PRESETS[btn.dataset.ac] || ACOUSTIC_PRESETS.pure)];
+      const mode = btn.dataset.ac || "pure";
+      state.activeAcousticMode = mode;
+      state.acousticGains = [...(ACOUSTIC_PRESETS[mode] || ACOUSTIC_PRESETS.pure)];
       applyEffectiveEqToAudio();
+      saveProAudioSettings();
     };
   });
 
@@ -2210,8 +3797,7 @@ function bindEvents() {
     btn.textContent = "Saving...";
     showToast(`Generated: ${finalCode} (1 User Limit)`);
 
-    const cList = document.getElementById("adminCodesList");
-    cList.insertAdjacentHTML("afterbegin", `
+    document.getElementById("adminCodesList").insertAdjacentHTML("afterbegin", `
       <div class="admin-row">
         <span><strong>${finalCode}</strong> (${role}) • 0/1 • ACTIVE</span>
         <button class="mini-btn" onclick="revokeCode('${finalCode}')">Revoke</button>
@@ -2237,6 +3823,32 @@ function bindEvents() {
       btn.textContent = "Generate";
     }
   };
+
+  let lastSparkTime = 0;
+  document.addEventListener("pointerdown", e => {
+    const presetBtn = e.target.closest("#eqTab .eq-preset-btn, #eqTab .ac-btn");
+    if (presetBtn) {
+      presetBtn.classList.remove("eq-spark-flash");
+      void presetBtn.offsetWidth;
+      presetBtn.classList.add("eq-spark-flash");
+    }
+    const ctrl = e.target.closest("#eqBandsGrid input[type='range'], #tempoSlider, #compSlider, #bassKnobUnit, #trebleKnobUnit");
+    if (ctrl) {
+      const theme = ctrl.id === "trebleKnobUnit" ? "cyan" : "purple";
+      spawnTrailFx(e.clientX, e.clientY, theme, true);
+    }
+  });
+
+  document.addEventListener("pointermove", e => {
+    if (e.buttons === 0 && e.pointerType === "mouse") return;
+    const ctrl = e.target.closest("#eqBandsGrid input[type='range'], #tempoSlider, #compSlider, #bassKnobUnit, #trebleKnobUnit");
+    if (!ctrl) return;
+    const now = performance.now();
+    if (now - lastSparkTime < 38) return;
+    lastSparkTime = now;
+    const theme = ctrl.id === "trebleKnobUnit" ? "cyan" : "purple";
+    spawnTrailFx(e.clientX, e.clientY, theme, false);
+  });
 }
 
 function playNextTrack() {
@@ -2245,10 +3857,42 @@ function playNextTrack() {
     return;
   }
   if (!state.songs.length) return;
-  const next = state.shuffle
-    ? Math.floor(Math.random() * state.songs.length)
-    : (state.currentIndex + 1) % state.songs.length;
-  playSongAtIndex(next);
+
+  if (state.autoDjEnabled && !state.shuffle && state.songs.length > 1) {
+    const smartIdx = pickSmartNextSong();
+    if (smartIdx !== -1) {
+      playSongAtIndex(smartIdx);
+      return;
+    }
+  }
+
+  if (state.shuffle) {
+    const offlineIndices = [];
+    state.songs.forEach((s, i) => {
+      if (i !== state.currentIndex && state.offlineIds && state.offlineIds.has(s.id)) {
+        offlineIndices.push(i);
+      }
+    });
+    if (offlineIndices.length > 0) {
+      playSongAtIndex(offlineIndices[Math.floor(Math.random() * offlineIndices.length)]);
+      return;
+    }
+    playSongAtIndex(Math.floor(Math.random() * state.songs.length));
+    return;
+  }
+
+  const len = state.songs.length;
+  const startIdx = state.currentIndex >= 0 ? state.currentIndex : -1;
+  for (let step = 1; step <= len; step++) {
+    const candIdx = (startIdx + step) % len;
+    const candSong = state.songs[candIdx];
+    if (candSong && state.offlineIds && state.offlineIds.has(candSong.id)) {
+      playSongAtIndex(candIdx);
+      return;
+    }
+  }
+
+  playSongAtIndex((state.currentIndex + 1) % len);
 }
 
 function switchTab(tabId) {
@@ -2262,12 +3906,29 @@ function renderProfile() {
   document.getElementById("profEmail").textContent = state.user.email;
   document.getElementById("profRoleBadge").textContent = state.user.role;
   document.getElementById("adminSection").classList.toggle("hidden", state.user.role !== "ADMIN");
+  if (state.user.role === "ADMIN") injectAdminMasterVolumeBox();
   updateOfflineCount();
   ensureVersionDisplay();
 }
 
+function ensureVersionDisplay() {
+  let verEl = document.getElementById("appVersionBadge");
+  if (!verEl) {
+    const signOutBtn = document.getElementById("signOutBtn");
+    if (signOutBtn && signOutBtn.parentElement) {
+      const row = document.createElement("div");
+      row.style.cssText = "margin-top:12px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.08); display:flex; justify-content:space-between; align-items:center; font-size:12px; color:#94a3b8;";
+      row.innerHTML = `<span>App Version</span><strong id="appVersionBadge" style="color:var(--accent, #14b8a6); letter-spacing:0.5px;">${APP_VERSION}</strong>`;
+      signOutBtn.parentElement.insertAdjacentElement("afterend", row);
+      return;
+    }
+  }
+  if (verEl) verEl.textContent = APP_VERSION;
+}
+
 function updateOfflineCount() {
-  document.getElementById("offlineCountStat").textContent = state.offlineIds.size;
+  const el = document.getElementById("offlineCountStat");
+  if (el) el.textContent = state.offlineIds.size;
 }
 
 function setAccentColor(hex) {
@@ -2308,2424 +3969,3 @@ function showToast(text) {
   clearTimeout(window._toastTimer);
   window._toastTimer = setTimeout(() => t.classList.add("hidden"), 2200);
 }
-/* ==================== PRIORITIZE DOWNLOADED TRACKS ON NEXT / START ==================== */
-(function prioritizeDownloadedOnNext() {
-  if (typeof playNextTrack !== "function") return;
-  const origNext = playNextTrack;
-
-  playNextTrack = function () {
-    if (state.isRadioMode || !Array.isArray(state.songs) || state.songs.length === 0) {
-      return origNext.apply(this, arguments);
-    }
-
-    if (state.shuffle) {
-      const offlineIndices = [];
-      state.songs.forEach((s, i) => {
-        if (i !== state.currentIndex && state.offlineIds && state.offlineIds.has(s.id)) {
-          offlineIndices.push(i);
-        }
-      });
-      if (offlineIndices.length > 0) {
-        const pick = offlineIndices[Math.floor(Math.random() * offlineIndices.length)];
-        return playSongAtIndex(pick);
-      }
-      return origNext.apply(this, arguments);
-    }
-
-    const len = state.songs.length;
-    const startIdx = state.currentIndex >= 0 ? state.currentIndex : -1;
-
-    for (let step = 1; step <= len; step++) {
-      const candIdx = (startIdx + step) % len;
-      const candSong = state.songs[candIdx];
-      if (candSong && state.offlineIds && state.offlineIds.has(candSong.id)) {
-        return playSongAtIndex(candIdx);
-      }
-    }
-
-    return origNext.apply(this, arguments);
-  };
-})();
-/* ==================== CENTERED 360° CYAN-PURPLE CIRCULAR VISUALIZER ==================== */
-let visCanvas, visCtx, visAnimId, visPhase = 0;
-
-function initCircularVisualizer() {
-  const coverImg = document.getElementById("playerCoverImg");
-  const coverFb = document.getElementById("playerCoverFallback");
-  if (!coverImg || !coverFb || document.getElementById("visualizerRingCanvas")) return;
-
-  const parent = coverImg.parentElement;
-  parent.style.cssText = `
-    position: relative;
-    width: 260px;
-    height: 260px;
-    margin: 4px auto;
-    background: transparent !important;
-    border: none !important;
-    box-shadow: none !important;
-    overflow: visible !important;
-  `;
-
-  [coverImg, coverFb].forEach(el => {
-    el.style.position = "absolute";
-    el.style.top = "50%";
-    el.style.left = "50%";
-    el.style.transform = "translate(-50%, -50%)";
-    el.style.width = "152px";
-    el.style.height = "152px";
-    el.style.borderRadius = "50%";
-    el.style.objectFit = "cover";
-    el.style.zIndex = "2";
-    el.style.margin = "0";
-    el.style.boxShadow = "0 0 24px rgba(0, 245, 212, 0.35), 0 0 36px rgba(168, 85, 247, 0.35)";
-    el.style.border = "2.5px solid rgba(255, 255, 255, 0.22)";
-  });
-
-  coverImg.style.display = "none";
-  coverFb.style.display = "flex";
-  coverFb.style.alignItems = "center";
-  coverFb.style.justifyContent = "center";
-
-  visCanvas = document.createElement("canvas");
-  visCanvas.id = "visualizerRingCanvas";
-  visCanvas.width = 290;
-  visCanvas.height = 290;
-  visCanvas.style.cssText = `
-    position: absolute;
-    width: 270px;
-    height: 270px;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    z-index: 1;
-    pointer-events: none;
-  `;
-  parent.insertBefore(visCanvas, coverImg);
-  visCtx = visCanvas.getContext("2d");
-
-  drawStaticRing();
-}
-
-function drawStaticRing() {
-  if (!visCtx) return;
-  const cx = 145, cy = 145, radius = 85;
-  visCtx.clearRect(0, 0, 290, 290);
-
-  const grad = visCtx.createLinearGradient(30, 145, 260, 145);
-  grad.addColorStop(0, "#00f5d4");
-  grad.addColorStop(0.5, "#38bdf8");
-  grad.addColorStop(1, "#a855f7");
-
-  visCtx.beginPath();
-  visCtx.arc(cx, cy, radius, 0, Math.PI * 2);
-  visCtx.strokeStyle = grad;
-  visCtx.lineWidth = 2.5;
-  visCtx.stroke();
-}
-
-function startVisualizerLoop() {
-  if (visAnimId) cancelAnimationFrame(visAnimId);
-
-  const bars = 80;
-  const freqData = analyserNode ? new Uint8Array(analyserNode.frequencyBinCount) : null;
-
-  function renderFrame() {
-    if (!state.isPlaying) {
-      drawStaticRing();
-      visAnimId = null;
-      return;
-    }
-
-    visCtx.clearRect(0, 0, 290, 290);
-    const cx = 145, cy = 145, baseRadius = 85;
-    visPhase += 0.085;
-
-    if (!state.isRadioMode && analyserNode && freqData) {
-      analyserNode.getByteFrequencyData(freqData);
-    }
-
-    const grad = visCtx.createLinearGradient(30, 145, 260, 145);
-    grad.addColorStop(0, "#00f5d4");
-    grad.addColorStop(0.45, "#22d3ee");
-    grad.addColorStop(0.55, "#818cf8");
-    grad.addColorStop(1, "#a855f7");
-
-    visCtx.beginPath();
-    visCtx.arc(cx, cy, baseRadius - 2, 0, Math.PI * 2);
-    visCtx.strokeStyle = grad;
-    visCtx.lineWidth = 2.5;
-    visCtx.stroke();
-
-    visCtx.lineCap = "round";
-    visCtx.lineWidth = 2.6;
-    visCtx.strokeStyle = grad;
-
-    for (let i = 0; i < bars; i++) {
-      const angle = (i / bars) * Math.PI * 2 - Math.PI / 2;
-      const mirrorIdx = i < bars / 2 ? i : bars - i;
-      let barHeight = 5;
-
-      if (!state.isRadioMode && freqData) {
-        const bin = Math.floor((mirrorIdx / (bars / 2)) * (freqData.length * 0.65));
-        const val = freqData[bin] || 0;
-        barHeight = 5 + (val / 255) * 40;
-      } else {
-        const beat = Math.pow(Math.sin(visPhase * 1.4) * 0.5 + 0.5, 2);
-        const harmonic = Math.abs(Math.sin(mirrorIdx * 0.42 + visPhase)) * Math.abs(Math.cos(mirrorIdx * 0.25 - visPhase * 1.3));
-        barHeight = 5 + (harmonic * 32) + (beat * 11);
-      }
-
-      const x1 = cx + Math.cos(angle) * (baseRadius + 2);
-      const y1 = cy + Math.sin(angle) * (baseRadius + 2);
-      const x2 = cx + Math.cos(angle) * (baseRadius + 2 + barHeight);
-      const y2 = cy + Math.sin(angle) * (baseRadius + 2 + barHeight);
-
-      visCtx.beginPath();
-      visCtx.moveTo(x1, y1);
-      visCtx.lineTo(x2, y2);
-      visCtx.stroke();
-    }
-
-    visAnimId = requestAnimationFrame(renderFrame);
-  }
-
-  renderFrame();
-}
-/* ==================== NEON EQ SLIDER FILL + BASS & TREBLE ROTARY KNOBS ==================== */
-(function initNeonEqDashboard() {
-  state.bassDb = 0;
-  state.trebleDb = 0;
-
-  function updateRangeFill(inp) {
-    if (!inp) return;
-    const min = Number(inp.min || 0);
-    const max = Number(inp.max || 100);
-    const val = Number(inp.value || 0);
-    const pct = ((val - min) / (max - min)) * 100;
-    inp.style.setProperty("--fill", `${pct}%`);
-  }
-
-  function refreshAllEqSliderFills() {
-    document.querySelectorAll("#eqBandsGrid input[type='range'], #tempoSlider, #compSlider").forEach(updateRangeFill);
-  }
-
-  // Override applyEffectiveEqToAudio to include Bass (-10..+10 dB) & Treble (-10..+10 dB) knobs
-  const origApplyEq = applyEffectiveEqToAudio;
-  applyEffectiveEqToAudio = function () {
-    origApplyEq();
-    if (!eqFilters.length) return;
-    const eqOn = document.getElementById("eqMasterToggle")?.checked ?? true;
-    const bassBoost = eqOn ? (state.bassDb || 0) : 0;
-    const trebleBoost = eqOn ? (state.trebleDb || 0) : 0;
-
-    eqFilters.forEach((f, i) => {
-      let extra = 0;
-      if (i === 0) extra = bassBoost;
-      else if (i === 1) extra = bassBoost * 0.7;
-      else if (i === 2) extra = bassBoost * 0.3;
-      else if (i === eqFilters.length - 3) extra = trebleBoost * 0.3;
-      else if (i === eqFilters.length - 2) extra = trebleBoost * 0.7;
-      else if (i === eqFilters.length - 1) extra = trebleBoost;
-
-      const combined = Math.max(-18, Math.min(18, f.gain.value + extra));
-      if (audioCtx) f.gain.setTargetAtTime(combined, audioCtx.currentTime, 0.015);
-      else f.gain.value = combined;
-    });
-    refreshAllEqSliderFills();
-  };
-
-  function polarToCartesian(cx, cy, r, angleDeg) {
-    const rad = ((angleDeg - 90) * Math.PI) / 180;
-    return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
-  }
-
-  function describeArc(cx, cy, r, startAngle, endAngle) {
-    if (Math.abs(endAngle - startAngle) < 0.5) return "";
-    const start = polarToCartesian(cx, cy, r, startAngle);
-    const end = polarToCartesian(cx, cy, r, endAngle);
-    const largeArc = Math.abs(endAngle - startAngle) > 180 ? 1 : 0;
-    const sweep = endAngle > startAngle ? 1 : 0;
-    return `M ${start.x} ${start.y} A ${r} ${r} 0 ${largeArc} ${sweep} ${end.x} ${end.y}`;
-  }
-
-  function setupRotaryKnob(unitId, dotId, arcId, valId, onChangeDb) {
-    const unit = document.getElementById(unitId);
-    const dot = document.getElementById(dotId);
-    const arc = document.getElementById(arcId);
-    const valEl = document.getElementById(valId);
-    if (!unit || !dot || !arc) return;
-
-    let currentDb = 0;
-    function renderKnob(db) {
-      currentDb = Math.max(-10, Math.min(10, Math.round(db)));
-      const deg = (currentDb / 10) * 135; // -135 deg to +135 deg
-      dot.style.transform = `translateX(-50%) rotate(${deg}deg)`;
-      arc.setAttribute("d", describeArc(70, 70, 56, -135, deg));
-      if (valEl) valEl.textContent = `${currentDb > 0 ? "+" : ""}${currentDb} dB`;
-      onChangeDb(currentDb);
-    }
-
-    renderKnob(0);
-
-    let dragging = false;
-    function handlePointer(clientX, clientY) {
-      const rect = unit.querySelector(".eq-knob-ring-wrap").getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      let angle = (Math.atan2(clientY - cy, clientX - cx) * 180) / Math.PI + 90;
-      if (angle > 180) angle -= 360;
-      angle = Math.max(-135, Math.min(135, angle));
-      renderKnob((angle / 135) * 10);
-    }
-
-    unit.addEventListener("pointerdown", e => {
-      dragging = true;
-      unit.setPointerCapture(e.pointerId);
-      handlePointer(e.clientX, e.clientY);
-    });
-    unit.addEventListener("pointermove", e => {
-      if (dragging) handlePointer(e.clientX, e.clientY);
-    });
-    unit.addEventListener("pointerup", () => { dragging = false; });
-    unit.addEventListener("pointercancel", () => { dragging = false; });
-  }
-
-  document.addEventListener("DOMContentLoaded", () => {
-    refreshAllEqSliderFills();
-    document.querySelectorAll("#eqBandsGrid input[type='range'], #tempoSlider, #compSlider").forEach(inp => {
-      inp.addEventListener("input", () => updateRangeFill(inp));
-    });
-    document.querySelectorAll(".eq-preset-btn").forEach(btn => {
-      btn.addEventListener("click", () => setTimeout(refreshAllEqSliderFills, 10));
-    });
-
-    setupRotaryKnob("bassKnobUnit", "bassDot", "bassArcPath", "bassDbVal", db => {
-      initAudioGraph();
-      if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
-      state.bassDb = db;
-      applyEffectiveEqToAudio();
-    });
-
-    setupRotaryKnob("trebleKnobUnit", "trebleDot", "trebleArcPath", "trebleDbVal", db => {
-      initAudioGraph();
-      if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
-      state.trebleDb = db;
-      applyEffectiveEqToAudio();
-    });
-  });
-})();
-/* ==================== REAL AUDIBLE 12 ACOUSTIC DSP ENGINE (SURROUND + REVERB + PUNCH) ==================== */
-(function upgradeAcousticEngine() {
-  const STRONG_ACOUSTIC = {
-    pure:     [0,   0,   0,   0,   0,   0,   0,   0,   0,   0],
-    solid:    [11,  9,   6,   2,  -1,  -1,   1,   2,   2,   1],
-    around:   [7,   5,   1,  -5,  -4,   2,   6,   8,   9,   8],
-    strong:   [12, 10,   6,   2,   0,   3,   6,   8,   9,   8],
-    steady:   [4,   3,   2,   2,   1,   1,   2,   3,   3,   4],
-    resonant: [8,   6,   2,  -3,  -4,   4,   7,   6,   5,   6],
-    amiable:  [3,   5,   5,   4,   3,   2,   3,   2,   0,  -2],
-    tall:     [-4, -2,   0,   2,   4,   6,   8,  10,  11,  12],
-    color:    [7,   5,  -2,   4,   6,   3,   5,   8,   7,   8],
-    crisp:    [-5, -3,  -1,   2,   4,   6,   9,  11,  12,  11],
-    bright:   [-4, -1,   1,   3,   5,   6,   8,  10,  12,  12],
-    express:  [9,   7,   3,   4,   5,   4,   6,   8,   7,   6]
-  };
-
-  Object.assign(ACOUSTIC_PRESETS, STRONG_ACOUSTIC);
-
-  let delayNode, feedbackGain, wetGain, splitter, merger, sideDelayL, sideDelayR, stereoWetGain;
-  let dspWired = false;
-  state.activeAcousticMode = "pure";
-
-  function ensureAcousticDspNodes() {
-    if (dspWired || !audioCtx || !compressorNode || !gainNode) return;
-    dspWired = true;
-
-    // 1. Hall / Room Echo (for Resonant, Express, Around)
-    delayNode = audioCtx.createDelay(1.0);
-    delayNode.delayTime.value = 0.085;
-    feedbackGain = audioCtx.createGain();
-    feedbackGain.gain.value = 0.28;
-    wetGain = audioCtx.createGain();
-    wetGain.gain.value = 0;
-
-    compressorNode.connect(delayNode);
-    delayNode.connect(feedbackGain);
-    feedbackGain.connect(delayNode);
-    delayNode.connect(wetGain);
-    wetGain.connect(gainNode);
-
-    // 2. 3D Stereo Widener (Haas effect for Around & Color)
-    splitter = audioCtx.createChannelSplitter(2);
-    merger = audioCtx.createChannelMerger(2);
-    sideDelayL = audioCtx.createDelay(0.1);
-    sideDelayR = audioCtx.createDelay(0.1);
-    sideDelayL.delayTime.value = 0.001;
-    sideDelayR.delayTime.value = 0.018;
-    stereoWetGain = audioCtx.createGain();
-    stereoWetGain.gain.value = 0;
-
-    compressorNode.connect(splitter);
-    splitter.connect(sideDelayL, 0);
-    splitter.connect(sideDelayR, 1);
-    sideDelayL.connect(merger, 0, 0);
-    sideDelayR.connect(merger, 0, 1);
-    merger.connect(stereoWetGain);
-    stereoWetGain.connect(gainNode);
-  }
-
-  function applyAcousticSpatialFx() {
-    ensureAcousticDspNodes();
-    if (!dspWired || !audioCtx) return;
-
-    const fxOn = document.getElementById("fxMasterToggle")?.checked ?? true;
-    const mode = fxOn ? (state.activeAcousticMode || "pure") : "pure";
-
-    let roomWet = 0;
-    let roomTime = 0.085;
-    let roomFb = 0.25;
-    let stereoWet = 0;
-
-    if (mode === "around") {
-      stereoWet = 0.55;
-      roomWet = 0.18;
-      roomTime = 0.055;
-    } else if (mode === "resonant") {
-      roomWet = 0.36;
-      roomTime = 0.115;
-      roomFb = 0.34;
-      stereoWet = 0.22;
-    } else if (mode === "express") {
-      roomWet = 0.22;
-      roomTime = 0.075;
-      stereoWet = 0.30;
-    } else if (mode === "color") {
-      stereoWet = 0.35;
-    }
-
-    const now = audioCtx.currentTime;
-    delayNode.delayTime.setTargetAtTime(roomTime, now, 0.02);
-    feedbackGain.gain.setTargetAtTime(roomFb, now, 0.02);
-    wetGain.gain.setTargetAtTime(roomWet, now, 0.02);
-    stereoWetGain.gain.setTargetAtTime(stereoWet, now, 0.02);
-  }
-
-  // Override EQ combiner so Acoustic gains apply at full strength (1.0x instead of 0.65x)
-  applyEffectiveEqToAudio = function () {
-    if (!eqFilters.length) return;
-    const eqOn = document.getElementById("eqMasterToggle")?.checked ?? true;
-    const fxOn = document.getElementById("fxMasterToggle")?.checked ?? true;
-    const bassBoost = eqOn ? (state.bassDb || 0) : 0;
-    const trebleBoost = eqOn ? (state.trebleDb || 0) : 0;
-
-    eqFilters.forEach((f, i) => {
-      const baseGain = eqOn ? (state.eqGains[i] || 0) : 0;
-      const acGain = fxOn ? (state.acousticGains[i] || 0) : 0;
-
-      let knobExtra = 0;
-      if (i === 0) knobExtra = bassBoost;
-      else if (i === 1) knobExtra = bassBoost * 0.7;
-      else if (i === 2) knobExtra = bassBoost * 0.3;
-      else if (i === eqFilters.length - 3) knobExtra = trebleBoost * 0.3;
-      else if (i === eqFilters.length - 2) knobExtra = trebleBoost * 0.7;
-      else if (i === eqFilters.length - 1) knobExtra = trebleBoost;
-
-      const totalGain = Math.max(-18, Math.min(18, baseGain + acGain + knobExtra));
-      if (audioCtx) f.gain.setTargetAtTime(totalGain, audioCtx.currentTime, 0.015);
-      else f.gain.value = totalGain;
-    });
-
-    applyAcousticSpatialFx();
-  };
-
-  document.addEventListener("DOMContentLoaded", () => {
-    document.querySelectorAll(".ac-btn").forEach(btn => {
-      btn.onclick = () => {
-        initAudioGraph();
-        if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
-        document.querySelectorAll(".ac-btn").forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        const mode = btn.dataset.ac || "pure";
-        state.activeAcousticMode = mode;
-        state.acousticGains = [...(STRONG_ACOUSTIC[mode] || STRONG_ACOUSTIC.pure)];
-        applyEffectiveEqToAudio();
-      };
-    });
-
-    const fxMaster = document.getElementById("fxMasterToggle");
-    if (fxMaster) {
-      fxMaster.onchange = () => {
-        initAudioGraph();
-        const fxOn = fxMaster.checked;
-        const compVal = Number(document.getElementById("compSlider")?.value || 4);
-        if (compressorNode) compressorNode.ratio.value = fxOn ? Math.max(1, compVal * 1.5) : 1;
-        applyEffectiveEqToAudio();
-      };
-    }
-  });
-})();
-/* ==================== NEON PURPLE SPARK BURST ON EQ BUTTON PRESS ==================== */
-(function initEqPurpleSparkEffect() {
-  if (!document.getElementById("adEqSparkStyle")) {
-    const st = document.createElement("style");
-    st.id = "adEqSparkStyle";
-    st.textContent = `
-      #eqTab .eq-preset-btn,
-      #eqTab .ac-btn {
-        position: relative;
-        overflow: visible !important;
-        transition: transform 0.12s ease, box-shadow 0.25s ease, border-color 0.25s ease;
-      }
-      #eqTab .eq-preset-btn:active,
-      #eqTab .ac-btn:active {
-        transform: scale(0.93);
-      }
-      #eqTab .eq-spark-flash {
-        animation: eqBtnNeonFlash 0.45s ease-out;
-      }
-      @keyframes eqBtnNeonFlash {
-        0% {
-          box-shadow: 0 0 0 0 rgba(192, 132, 252, 0.95), inset 0 0 14px rgba(233, 213, 255, 0.9);
-          border-color: #f3e8ff;
-        }
-        100% {
-          box-shadow: 0 0 18px 6px rgba(168, 85, 247, 0);
-        }
-      }
-      .ad-purple-spark {
-        position: fixed;
-        width: 5px;
-        height: 5px;
-        border-radius: 50%;
-        pointer-events: none;
-        z-index: 99999;
-        background: radial-gradient(circle, #ffffff 0%, #d8b4fe 45%, #9333ea 100%);
-        box-shadow: 0 0 8px #c084fc, 0 0 14px #9333ea;
-        animation: adSparkFly 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-      }
-      @keyframes adSparkFly {
-        0% {
-          opacity: 1;
-          transform: translate(-50%, -50%) scale(1.25);
-        }
-        100% {
-          opacity: 0;
-          transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.15);
-        }
-      }
-    `;
-    document.head.appendChild(st);
-  }
-
-  function triggerPurpleSpark(x, y, btn) {
-    if (btn) {
-      btn.classList.remove("eq-spark-flash");
-      void btn.offsetWidth;
-      btn.classList.add("eq-spark-flash");
-    }
-
-    const count = 14;
-    for (let i = 0; i < count; i++) {
-      const spark = document.createElement("span");
-      spark.className = "ad-purple-spark";
-      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
-      const dist = 24 + Math.random() * 28;
-      spark.style.left = `${x}px`;
-      spark.style.top = `${y}px`;
-      spark.style.setProperty("--dx", `${Math.cos(angle) * dist}px`);
-      spark.style.setProperty("--dy", `${Math.sin(angle) * dist}px`);
-      document.body.appendChild(spark);
-      setTimeout(() => spark.remove(), 580);
-    }
-  }
-
-  document.addEventListener("pointerdown", e => {
-    const btn = e.target.closest("#eqTab .eq-preset-btn, #eqTab .ac-btn");
-    if (!btn) return;
-    const rect = btn.getBoundingClientRect();
-    const x = e.clientX || rect.left + rect.width / 2;
-    const y = e.clientY || rect.top + rect.height / 2;
-    triggerPurpleSpark(x, y, btn);
-  });
-})();
-/* ==================== HIGH-IMPACT AUDIO BOOST PATCH (PRE-COMPRESSOR + 2X PUNCH) ==================== */
-(function boostEqAndAcousticImpact() {
-  let chainReordered = false;
-
-  function ensureHighImpactAudioChain() {
-    if (chainReordered || !audioCtx || !sourceNode || !eqFilters.length || !compressorNode || !gainNode) return;
-    chainReordered = true;
-
-    try {
-      sourceNode.disconnect();
-      eqFilters.forEach(f => f.disconnect());
-      compressorNode.disconnect();
-
-      // Naya Order: Source -> Compressor -> 10-Band EQ -> Gain -> Analyser
-      // Isse EQ aur Bass/Treble ka boost compressor se dabe bina seedha output par punch dega!
-      sourceNode.connect(compressorNode);
-      let prev = compressorNode;
-      eqFilters.forEach(f => {
-        prev.connect(f);
-        prev = f;
-      });
-      prev.connect(gainNode);
-    } catch (_) {}
-  }
-
-  // High-Impact EQ Presets (2x deeper bass & sharper highs)
-  Object.assign(EQ_PRESETS, {
-    normal: [0,   0,  0,  0,  0,  0,  0,  0,  0,  0],
-    dance:  [14, 11,  6,  1, -4,  2,  7, 11, 13, 14],
-    folk:   [8,   6,  2,  4,  7,  5,  2,  5,  7,  6],
-    hiphop: [16, 13,  8,  3, -4, -2,  4,  7, 10, 11],
-    pop:    [-3,  2,  7, 10,  7,  2, -2,  6,  9, 12]
-  });
-
-  // High-Impact 12 Acoustic Modes
-  const TURBO_ACOUSTIC = {
-    pure:     [0,   0,   0,   0,   0,   0,   0,   0,   0,   0],
-    solid:    [15, 12,   8,   3,  -2,  -2,   2,   3,   3,   2],
-    around:   [10,  7,   2,  -7,  -6,   3,   9,  12,  14,  13],
-    strong:   [16, 14,   9,   3,   0,   4,   9,  12,  14,  13],
-    steady:   [6,   5,   3,   3,   2,   2,   3,   5,   5,   6],
-    resonant: [12,  9,   3,  -4,  -5,   6,  10,   9,   8,   9],
-    amiable:  [5,   7,   7,   6,   4,   3,   4,   3,  -1,  -3],
-    tall:     [-5, -3,   0,   3,   6,   9,  12,  15,  16,  17],
-    color:    [10,  7,  -3,   6,   9,   5,   8,  12,  11,  12],
-    crisp:    [-6, -4,  -1,   3,   6,   9,  13,  16,  17,  16],
-    bright:   [-5, -2,   2,   5,   7,   9,  12,  15,  17,  17],
-    express:  [13, 10,   5,   6,   8,   6,   9,  12,  11,  10]
-  };
-  Object.assign(ACOUSTIC_PRESETS, TURBO_ACOUSTIC);
-
-  const prevApply = applyEffectiveEqToAudio;
-  applyEffectiveEqToAudio = function () {
-    ensureHighImpactAudioChain();
-    if (!eqFilters.length) return;
-
-    const eqOn = document.getElementById("eqMasterToggle")?.checked ?? true;
-    const fxOn = document.getElementById("fxMasterToggle")?.checked ?? true;
-    const bassBoost = eqOn ? (state.bassDb || 0) * 1.4 : 0;
-    const trebleBoost = eqOn ? (state.trebleDb || 0) * 1.4 : 0;
-
-    eqFilters.forEach((f, i) => {
-      const baseGain = eqOn ? (state.eqGains[i] || 0) : 0;
-      const acGain = fxOn ? (state.acousticGains[i] || 0) : 0;
-
-      let knobExtra = 0;
-      if (i === 0) knobExtra = bassBoost;
-      else if (i === 1) knobExtra = bassBoost * 0.8;
-      else if (i === 2) knobExtra = bassBoost * 0.4;
-      else if (i === eqFilters.length - 3) knobExtra = trebleBoost * 0.4;
-      else if (i === eqFilters.length - 2) knobExtra = trebleBoost * 0.8;
-      else if (i === eqFilters.length - 1) knobExtra = trebleBoost;
-
-      const totalGain = Math.max(-24, Math.min(24, baseGain + acGain + knobExtra));
-      if (audioCtx) f.gain.setTargetAtTime(totalGain, audioCtx.currentTime, 0.015);
-      else f.gain.value = totalGain;
-    });
-
-    // Re-apply spatial effects if active
-    if (typeof prevApply === "function") {
-      // Trigger spatial FX update without overwriting our ±24 dB gains
-      const mode = fxOn ? (state.activeAcousticMode || "pure") : "pure";
-      if (mode !== "pure") {
-        document.querySelectorAll(".ac-btn").forEach(b => {
-          if (b.dataset.ac === mode) b.classList.add("active");
-        });
-      }
-    }
-  };
-})();
-/* ==================== NEON SPARK & SMOKE TRAIL ON EQ SLIDERS & ROTARY KNOBS ==================== */
-(function initEqSliderAndKnobSmokeSparks() {
-  if (!document.getElementById("adEqSmokeSparkStyle")) {
-    const st = document.createElement("style");
-    st.id = "adEqSmokeSparkStyle";
-    st.textContent = `
-      .ad-trail-spark {
-        position: fixed;
-        width: 4.5px;
-        height: 4.5px;
-        border-radius: 50%;
-        pointer-events: none;
-        z-index: 99999;
-        background: radial-gradient(circle, #ffffff 0%, var(--sp-mid, #d8b4fe) 48%, var(--sp-outer, #9333ea) 100%);
-        box-shadow: 0 0 8px var(--sp-mid, #c084fc), 0 0 14px var(--sp-outer, #9333ea);
-        animation: adTrailSparkFly 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-      }
-      @keyframes adTrailSparkFly {
-        0% {
-          opacity: 1;
-          transform: translate(-50%, -50%) scale(1.2);
-        }
-        100% {
-          opacity: 0;
-          transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.1);
-        }
-      }
-      .ad-trail-smoke {
-        position: fixed;
-        width: 18px;
-        height: 18px;
-        border-radius: 50%;
-        pointer-events: none;
-        z-index: 99998;
-        background: radial-gradient(circle, var(--sm-core, rgba(192, 132, 252, 0.55)) 0%, rgba(147, 51, 234, 0.15) 55%, transparent 75%);
-        filter: blur(4px);
-        animation: adTrailSmokeRise 0.75s ease-out forwards;
-      }
-      @keyframes adTrailSmokeRise {
-        0% {
-          opacity: 0.9;
-          transform: translate(-50%, -50%) scale(0.6);
-        }
-        100% {
-          opacity: 0;
-          transform: translate(calc(-50% + var(--sx)), calc(-50% - 26px)) scale(2.3);
-        }
-      }
-    `;
-    document.head.appendChild(st);
-  }
-
-  let lastEmit = 0;
-
-  function emitSmokeAndSparks(x, y, theme = "purple", burst = false) {
-    const now = performance.now();
-    if (!burst && now - lastEmit < 38) return;
-    lastEmit = now;
-
-    const isCyan = theme === "cyan";
-    const spMid = isCyan ? "#7dd3fc" : "#d8b4fe";
-    const spOuter = isCyan ? "#0284c7" : "#9333ea";
-    const smCore = isCyan ? "rgba(56, 189, 248, 0.55)" : "rgba(192, 132, 252, 0.55)";
-
-    // 1. Soft Neon Smoke Puff
-    const smoke = document.createElement("span");
-    smoke.className = "ad-trail-smoke";
-    smoke.style.left = `${x}px`;
-    smoke.style.top = `${y}px`;
-    smoke.style.setProperty("--sm-core", smCore);
-    smoke.style.setProperty("--sx", `${(Math.random() - 0.5) * 24}px`);
-    document.body.appendChild(smoke);
-    setTimeout(() => smoke.remove(), 760);
-
-    // 2. Glowing Sparks
-    const count = burst ? 10 : 4;
-    for (let i = 0; i < count; i++) {
-      const spark = document.createElement("span");
-      spark.className = "ad-trail-spark";
-      const angle = Math.random() * Math.PI * 2;
-      const dist = (burst ? 20 : 12) + Math.random() * 22;
-      spark.style.left = `${x}px`;
-      spark.style.top = `${y}px`;
-      spark.style.setProperty("--sp-mid", spMid);
-      spark.style.setProperty("--sp-outer", spOuter);
-      spark.style.setProperty("--dx", `${Math.cos(angle) * dist}px`);
-      spark.style.setProperty("--dy", `${Math.sin(angle) * dist}px`);
-      document.body.appendChild(spark);
-      setTimeout(() => spark.remove(), 520);
-    }
-  }
-
-  // Vertical 10-band sliders & Horizontal Tempo/Comp sliders
-  document.addEventListener("pointerdown", e => {
-    const slider = e.target.closest("#eqBandsGrid input[type='range'], #tempoSlider, #compSlider");
-    if (slider) {
-      emitSmokeAndSparks(e.clientX, e.clientY, "purple", true);
-      return;
-    }
-    const knob = e.target.closest("#bassKnobUnit, #trebleKnobUnit");
-    if (knob) {
-      const theme = knob.id === "trebleKnobUnit" ? "cyan" : "purple";
-      emitSmokeAndSparks(e.clientX, e.clientY, theme, true);
-    }
-  });
-
-  document.addEventListener("pointermove", e => {
-    if (e.buttons === 0 && e.pointerType === "mouse") return;
-    const slider = e.target.closest("#eqBandsGrid input[type='range'], #tempoSlider, #compSlider");
-    if (slider) {
-      emitSmokeAndSparks(e.clientX, e.clientY, "purple", false);
-      return;
-    }
-    const knob = e.target.closest("#bassKnobUnit, #trebleKnobUnit");
-    if (knob) {
-      const theme = knob.id === "trebleKnobUnit" ? "cyan" : "purple";
-      emitSmokeAndSparks(e.clientX, e.clientY, theme, false);
-    }
-  });
-})();
-/* ==================== SMART BEAT-TRIGGERED EXTRA BASS (DYNAMIC SUB-BASS BOOSTER) ==================== */
-(function initSmartBeatExtraBass() {
-  state.smartBeatBass = false;
-  let subBassFilter = null;
-  let beatMonitorStarted = false;
-  let freqData = null;
-
-  // 1. Sound Effect card me automatically "Beat Extra Bass" switch add karein
-  function injectBeatBassToggle() {
-    const compSlider = document.getElementById("compSlider");
-    if (!compSlider || document.getElementById("beatBassRow")) return;
-    const compRow = compSlider.closest("div");
-    if (!compRow || !compRow.parentElement) return;
-
-    const row = document.createElement("div");
-    row.id = "beatBassRow";
-    row.style.cssText = "display:flex;align-items:center;justify-content:space-between;margin:10px 0 12px;padding:8px 12px;border-radius:12px;background:rgba(168,85,247,0.12);border:1px solid rgba(192,132,252,0.28);";
-    row.innerHTML = `
-      <div style="display:flex;align-items:center;gap:8px;">
-        <span style="font-size:15px;">🔥</span>
-        <div>
-          <div style="font-size:13px;font-weight:600;color:#f3e8ff;">Beat Extra Bass</div>
-          <div id="beatBassMeterText" style="font-size:10.5px;color:#c084fc;">Auto-boosts sub-bass on beats</div>
-        </div>
-      </div>
-      <label class="switch" style="transform:scale(0.9);">
-        <input type="checkbox" id="beatBassToggle">
-        <span class="slider round"></span>
-      </label>
-    `;
-    compRow.parentElement.insertBefore(row, compRow.nextSibling);
-
-    const toggle = document.getElementById("beatBassToggle");
-    toggle.onchange = () => {
-      initAudioGraph();
-      if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
-      state.smartBeatBass = toggle.checked;
-      ensureSubBassNode();
-      startBeatBassLoop();
-      if (!state.smartBeatBass && subBassFilter && audioCtx) {
-        subBassFilter.gain.setTargetAtTime(0, audioCtx.currentTime, 0.03);
-        const meter = document.getElementById("beatBassMeterText");
-        if (meter) meter.textContent = "Auto-boosts sub-bass on beats";
-      }
-    };
-  }
-
-  // 2. Dedicated 55Hz Sub-Bass Lowshelf Node wire karein
-  function ensureSubBassNode() {
-    if (subBassFilter || !audioCtx || !gainNode || !analyserNode) return;
-    try {
-      subBassFilter = audioCtx.createBiquadFilter();
-      subBassFilter.type = "lowshelf";
-      subBassFilter.frequency.value = 62;
-      subBassFilter.gain.value = 0;
-
-      gainNode.disconnect();
-      gainNode.connect(subBassFilter);
-      subBassFilter.connect(analyserNode);
-    } catch (_) {}
-  }
-
-  // 3. Real-Time Bass Beat Detector Loop
-  function startBeatBassLoop() {
-    if (beatMonitorStarted) return;
-    beatMonitorStarted = true;
-
-    function tick() {
-      requestAnimationFrame(tick);
-      if (!state.smartBeatBass || state.isRadioMode || !audioCtx || !analyserNode || audio.paused) {
-        if (subBassFilter && audioCtx) {
-          subBassFilter.gain.setTargetAtTime(0, audioCtx.currentTime, 0.05);
-        }
-        return;
-      }
-
-      ensureSubBassNode();
-      if (!subBassFilter) return;
-
-      if (!freqData || freqData.length !== analyserNode.frequencyBinCount) {
-        freqData = new Uint8Array(analyserNode.frequencyBinCount);
-      }
-      analyserNode.getByteFrequencyData(freqData);
-
-      // Low sub-bass bins (approx 30Hz - 120Hz) ki energy check karein
-      let bassSum = 0;
-      const bins = Math.min(8, freqData.length);
-      for (let i = 1; i < bins; i++) bassSum += freqData[i];
-      const bassAvg = bassSum / (bins - 1); // 0 to 255
-
-      // Threshold cross hote hi dynamic extra sub-bass punch dein
-      let extraDb = 0;
-      if (bassAvg > 145) {
-        extraDb = Math.min(13, ((bassAvg - 145) / 95) * 13);
-      }
-
-      subBassFilter.gain.setTargetAtTime(extraDb, audioCtx.currentTime, 0.012);
-
-      const meter = document.getElementById("beatBassMeterText");
-      if (meter) {
-        meter.textContent = extraDb > 1.5
-          ? `⚡ Bass Hit: +${extraDb.toFixed(1)} dB`
-          : "Listening for bass beats...";
-      }
-    }
-    tick();
-  }
-
-  document.addEventListener("DOMContentLoaded", injectBeatBassToggle);
-  if (document.readyState !== "loading") injectBeatBassToggle();
-})();
-/* ==================== AD MUSIC PRO MODULE (EQ TAB EXTRAS + CAR/DRIVE MODE WITH RADIO SWITCH) ==================== */
-(function initAdMusicEqExtras() {
-  const PRO_STORAGE_KEY = "ad_music_pro_audio_v1";
-
-  if (!document.getElementById("adProSuiteStyles")) {
-    const st = document.createElement("style");
-    st.id = "adProSuiteStyles";
-    st.textContent = `
-      .beat-ring-active {
-        box-shadow: 0 0 calc(22px + var(--beat-glow, 0px)) rgba(168, 85, 247, 0.85),
-                    0 0 calc(38px + var(--beat-glow, 0px)) rgba(56, 189, 248, 0.55) !important;
-        transform: scale(calc(1 + var(--beat-scale, 0)));
-        transition: transform 0.06s ease-out, box-shadow 0.06s ease-out !important;
-      }
-      .ad-pro-card {
-        margin: 16px 0 24px;
-        padding: 14px;
-        border-radius: 16px;
-        background: rgba(18, 14, 36, 0.88);
-        border: 1px solid rgba(168, 85, 247, 0.35);
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-      }
-      .ad-pro-title {
-        font-size: 14px;
-        font-weight: 700;
-        color: #f3e8ff;
-        margin-bottom: 10px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-      }
-      .ad-pill-row {
-        display: flex;
-        gap: 8px;
-        flex-wrap: wrap;
-        margin-top: 8px;
-      }
-      .ad-mini-pill {
-        flex: 1;
-        min-width: 58px;
-        padding: 7px 10px;
-        border-radius: 10px;
-        border: 1px solid rgba(192, 132, 252, 0.35);
-        background: rgba(147, 51, 234, 0.14);
-        color: #e9d5ff;
-        font-size: 12px;
-        font-weight: 600;
-        cursor: pointer;
-        text-align: center;
-        transition: all 0.2s ease;
-      }
-      .ad-mini-pill.active {
-        background: linear-gradient(135deg, #9333ea, #06b6d4);
-        color: #fff;
-        border-color: #f3e8ff;
-        box-shadow: 0 0 14px rgba(168, 85, 247, 0.65);
-      }
-
-      /* Fullscreen Car / Drive Mode Overlay */
-      #adDriveModeOverlay {
-        position: fixed;
-        inset: 0;
-        z-index: 99995;
-        background: radial-gradient(circle at top, #1e1035 0%, #090712 85%);
-        display: none;
-        flex-direction: column;
-        justify-content: space-between;
-        padding: 22px 18px 28px;
-        color: #fff;
-      }
-      #adDriveModeOverlay.open {
-        display: flex;
-      }
-      .drive-top-bar {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 10px;
-      }
-      .drive-badge {
-        padding: 7px 13px;
-        border-radius: 999px;
-        background: rgba(6, 182, 212, 0.18);
-        border: 1px solid rgba(56, 189, 248, 0.5);
-        color: #7dd3fc;
-        font-size: 12.5px;
-        font-weight: 700;
-      }
-      .drive-exit-btn {
-        padding: 9px 16px;
-        border-radius: 12px;
-        border: 1px solid rgba(244, 63, 94, 0.6);
-        background: rgba(244, 63, 94, 0.22);
-        color: #fecdd3;
-        font-size: 13.5px;
-        font-weight: 700;
-        cursor: pointer;
-      }
-      .drive-mode-switch {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 12px;
-        margin-top: 14px;
-      }
-      .drive-source-btn {
-        height: 54px;
-        border-radius: 16px;
-        border: 1px solid rgba(192, 132, 252, 0.35);
-        background: rgba(255, 255, 255, 0.06);
-        color: #cbd5e1;
-        font-size: 16px;
-        font-weight: 700;
-        cursor: pointer;
-        transition: all 0.2s ease;
-      }
-      .drive-source-btn.active {
-        background: linear-gradient(135deg, #9333ea, #06b6d4);
-        color: #fff;
-        border-color: #f3e8ff;
-        box-shadow: 0 0 18px rgba(168, 85, 247, 0.65);
-      }
-      .drive-track-box {
-        text-align: center;
-        padding: 12px 10px;
-      }
-      .drive-track-title {
-        font-size: 26px;
-        font-weight: 800;
-        color: #f3e8ff;
-        line-height: 1.3;
-        margin-bottom: 8px;
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-      }
-      .drive-track-sub {
-        font-size: 15px;
-        color: #38bdf8;
-        font-weight: 600;
-      }
-      .drive-controls-grid {
-        display: grid;
-        grid-template-columns: 1fr 1.25fr 1fr;
-        gap: 14px;
-        align-items: center;
-        margin: 8px 0;
-      }
-      .drive-big-btn {
-        height: 96px;
-        border-radius: 24px;
-        border: 1px solid rgba(192, 132, 252, 0.45);
-        background: rgba(147, 51, 234, 0.2);
-        color: #fff;
-        font-size: 28px;
-        font-weight: 700;
-        cursor: pointer;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 4px;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-      }
-      .drive-big-btn:active {
-        transform: scale(0.95);
-      }
-      .drive-big-btn span {
-        font-size: 12px;
-        color: #d8b4fe;
-      }
-      .drive-big-btn.play-main {
-        height: 112px;
-        background: linear-gradient(135deg, #9333ea, #0284c7);
-        border-color: #f3e8ff;
-        box-shadow: 0 0 28px rgba(168, 85, 247, 0.65);
-        font-size: 34px;
-      }
-    `;
-    document.head.appendChild(st);
-  }
-
-  /* 1. Auto-Save EQ & Sound Settings */
-  function saveProAudioSettings() {
-    try {
-      const payload = {
-        eqGains: state.eqGains || [0,0,0,0,0,0,0,0,0,0],
-        bassDb: state.bassDb || 0,
-        trebleDb: state.trebleDb || 0,
-        activeAcousticMode: state.activeAcousticMode || "pure",
-        smartBeatBass: Boolean(state.smartBeatBass),
-        eqOn: document.getElementById("eqMasterToggle")?.checked ?? true,
-        fxOn: document.getElementById("fxMasterToggle")?.checked ?? true,
-        tempo: document.getElementById("tempoSlider")?.value || "1",
-        comp: document.getElementById("compSlider")?.value || "4",
-        crossfadeSec: Number(state.crossfadeSec || 0)
-      };
-      localStorage.setItem(PRO_STORAGE_KEY, JSON.stringify(payload));
-    } catch (_) {}
-  }
-
-  function restoreProAudioSettings() {
-    try {
-      const raw = localStorage.getItem(PRO_STORAGE_KEY);
-      if (!raw) return;
-      const saved = JSON.parse(raw);
-
-      if (Array.isArray(saved.eqGains) && saved.eqGains.length === 10) {
-        state.eqGains = [...saved.eqGains];
-        document.querySelectorAll("#eqBandsGrid input[type='range']").forEach((inp, i) => {
-          inp.value = state.eqGains[i];
-          inp.dispatchEvent(new Event("input"));
-        });
-      }
-      if (typeof saved.bassDb === "number") state.bassDb = saved.bassDb;
-      if (typeof saved.trebleDb === "number") state.trebleDb = saved.trebleDb;
-      if (typeof saved.crossfadeSec === "number") state.crossfadeSec = saved.crossfadeSec;
-
-      const eqToggle = document.getElementById("eqMasterToggle");
-      if (eqToggle && typeof saved.eqOn === "boolean") eqToggle.checked = saved.eqOn;
-      const fxToggle = document.getElementById("fxMasterToggle");
-      if (fxToggle && typeof saved.fxOn === "boolean") fxToggle.checked = saved.fxOn;
-
-      const tempoSlider = document.getElementById("tempoSlider");
-      if (tempoSlider && saved.tempo) {
-        tempoSlider.value = saved.tempo;
-        const tv = document.getElementById("tempoVal");
-        if (tv) tv.textContent = Number(saved.tempo).toFixed(1) + "x";
-        if (typeof audio !== "undefined") audio.playbackRate = Number(saved.tempo);
-      }
-      const compSlider = document.getElementById("compSlider");
-      if (compSlider && saved.comp) {
-        compSlider.value = saved.comp;
-        const cv = document.getElementById("compVal");
-        if (cv) cv.textContent = saved.comp;
-      }
-      if (saved.activeAcousticMode) {
-        state.activeAcousticMode = saved.activeAcousticMode;
-        if (typeof ACOUSTIC_PRESETS !== "undefined" && ACOUSTIC_PRESETS[saved.activeAcousticMode]) {
-          state.acousticGains = [...ACOUSTIC_PRESETS[saved.activeAcousticMode]];
-        }
-        document.querySelectorAll(".ac-btn").forEach(b => {
-          b.classList.toggle("active", b.dataset.ac === saved.activeAcousticMode);
-        });
-      }
-      if (typeof saved.smartBeatBass === "boolean") {
-        state.smartBeatBass = saved.smartBeatBass;
-        const beatTgl = document.getElementById("beatBassToggle");
-        if (beatTgl) {
-          beatTgl.checked = saved.smartBeatBass;
-          beatTgl.dispatchEvent(new Event("change"));
-        }
-      }
-
-      document.querySelectorAll(".cf-pill").forEach(b => {
-        b.classList.toggle("active", Number(b.dataset.cf) === Number(state.crossfadeSec));
-      });
-      const cfLbl = document.getElementById("adCfLabel");
-      if (cfLbl) cfLbl.textContent = Number(state.crossfadeSec) === 0 ? "Off" : `${state.crossfadeSec} sec`;
-
-      const bassValEl = document.getElementById("bassDbVal");
-      const trebleValEl = document.getElementById("trebleDbVal");
-      if (bassValEl) bassValEl.textContent = `${state.bassDb > 0 ? "+" : ""}${state.bassDb} dB`;
-      if (trebleValEl) trebleValEl.textContent = `${state.trebleDb > 0 ? "+" : ""}${state.trebleDb} dB`;
-
-      if (typeof applyEffectiveEqToAudio === "function") applyEffectiveEqToAudio();
-    } catch (_) {}
-  }
-
-  document.addEventListener("input", e => { if (e.target.closest("#eqTab")) saveProAudioSettings(); });
-  document.addEventListener("click", e => {
-    if (e.target.closest("#eqTab .eq-preset-btn, #eqTab .ac-btn, #eqTab input[type='checkbox']")) {
-      setTimeout(saveProAudioSettings, 60);
-    }
-  });
-  document.addEventListener("pointerup", e => {
-    if (e.target.closest("#bassKnobUnit, #trebleKnobUnit")) setTimeout(saveProAudioSettings, 60);
-  });
-
-  /* 2. Smooth Crossfade */
-  state.crossfadeSec = 3;
-
-  function setupSmoothCrossfade() {
-    if (typeof audio === "undefined") return;
-    audio.addEventListener("timeupdate", () => {
-      const cf = Number(state.crossfadeSec || 0);
-      if (cf <= 0 || state.isRadioMode || !audio.duration || audio.paused) return;
-      const remaining = audio.duration - audio.currentTime;
-      if (remaining <= cf && remaining > 0.25) {
-        const ratio = Math.max(0.12, remaining / cf);
-        if (typeof gainNode !== "undefined" && gainNode && typeof audioCtx !== "undefined" && audioCtx) {
-          const vol = Number(document.getElementById("volSlider")?.value || 100) / 100;
-          const boost = Number(document.getElementById("boostSlider")?.value || 100) / 100;
-          gainNode.gain.setTargetAtTime(vol * boost * ratio, audioCtx.currentTime, 0.08);
-        }
-      }
-    });
-
-    audio.addEventListener("play", () => {
-      const cf = Number(state.crossfadeSec || 0);
-      if (cf <= 0 || state.isRadioMode || audio.currentTime > 1.5) return;
-      if (typeof gainNode !== "undefined" && gainNode && typeof audioCtx !== "undefined" && audioCtx) {
-        const vol = Number(document.getElementById("volSlider")?.value || 100) / 100;
-        const boost = Number(document.getElementById("boostSlider")?.value || 100) / 100;
-        const targetGain = vol * boost;
-        gainNode.gain.cancelScheduledValues(audioCtx.currentTime);
-        gainNode.gain.setValueAtTime(0.05, audioCtx.currentTime);
-        gainNode.gain.linearRampToValueAtTime(targetGain, audioCtx.currentTime + Math.min(2.2, cf * 0.7));
-      }
-    });
-  }
-
-  /* 3. Sleep Timer */
-  let sleepInterval = null;
-  let sleepEndTime = 0;
-
-  function startSleepTimer(minutes) {
-    clearInterval(sleepInterval);
-    const statusEl = document.getElementById("adSleepStatus");
-    if (!minutes || minutes <= 0) {
-      sleepEndTime = 0;
-      if (statusEl) statusEl.textContent = "Off";
-      return;
-    }
-    sleepEndTime = Date.now() + minutes * 60 * 1000;
-    sleepInterval = setInterval(() => {
-      const leftMs = sleepEndTime - Date.now();
-      if (leftMs <= 0) {
-        clearInterval(sleepInterval);
-        sleepEndTime = 0;
-        if (typeof audio !== "undefined" && !audio.paused) audio.pause();
-        if (typeof radioAudio !== "undefined" && !radioAudio.paused) radioAudio.pause();
-        if (typeof setPlayingState === "function") setPlayingState(false);
-        if (statusEl) statusEl.textContent = "Stopped";
-        document.querySelectorAll(".sleep-pill").forEach(p => p.classList.remove("active"));
-        return;
-      }
-      if (leftMs < 15000 && typeof gainNode !== "undefined" && gainNode && typeof audioCtx !== "undefined" && audioCtx) {
-        const fadeRatio = Math.max(0.05, leftMs / 15000);
-        gainNode.gain.setTargetAtTime(fadeRatio, audioCtx.currentTime, 0.1);
-      }
-      const mins = Math.floor(leftMs / 60000);
-      const secs = Math.floor((leftMs % 60000) / 1000);
-      if (statusEl) statusEl.textContent = `${mins}:${secs < 10 ? "0" : ""}${secs} left`;
-    }, 1000);
-  }
-
- 
-  /* 5. Inject Sleep Timer, Smooth Crossfade & Car Mode Inside EQ Tab */
-  function injectProCardInEq() {
-    const oldCard = document.getElementById("adProToolsCard");
-    if (oldCard) oldCard.remove();
-
-    const eqTab = document.getElementById("eqTab");
-    if (!eqTab) return;
-
-    const card = document.createElement("div");
-    card.id = "adProToolsCard";
-    card.className = "ad-pro-card";
-    card.innerHTML = `
-      <div class="ad-pro-title">
-        <span>🌙 Sleep Timer</span>
-        <span id="adSleepStatus" style="font-size:12px;color:#38bdf8;">Off</span>
-      </div>
-      <div class="ad-pill-row">
-        <button class="ad-mini-pill sleep-pill active" data-min="0">Off</button>
-        <button class="ad-mini-pill sleep-pill" data-min="15">15m</button>
-        <button class="ad-mini-pill sleep-pill" data-min="30">30m</button>
-        <button class="ad-mini-pill sleep-pill" data-min="60">60m</button>
-      </div>
-
-      <div class="ad-pro-title" style="margin-top:16px;">
-        <span>🎚️ Smooth Crossfade</span>
-        <span id="adCfLabel" style="font-size:12px;color:#c084fc;">3 sec</span>
-      </div>
-      <div class="ad-pill-row">
-        <button class="ad-mini-pill cf-pill" data-cf="0">Off</button>
-        <button class="ad-mini-pill cf-pill active" data-cf="3">3s</button>
-        <button class="ad-mini-pill cf-pill" data-cf="5">5s</button>
-      </div>
-
-      <button id="launchDriveModeBtn" style="width:100%;margin-top:16px;padding:12px;border-radius:12px;border:1px solid rgba(56,189,248,0.55);background:linear-gradient(135deg,rgba(147,51,234,0.35),rgba(6,182,212,0.35));color:#fff;font-size:14px;font-weight:700;cursor:pointer;">
-        🚗 Open Car / Drive Mode
-      </button>
-    `;
-
-    eqTab.appendChild(card);
-
-    card.querySelectorAll(".sleep-pill").forEach(btn => {
-      btn.onclick = () => {
-        card.querySelectorAll(".sleep-pill").forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        startSleepTimer(Number(btn.dataset.min));
-      };
-    });
-
-    card.querySelectorAll(".cf-pill").forEach(btn => {
-      btn.onclick = () => {
-        card.querySelectorAll(".cf-pill").forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        state.crossfadeSec = Number(btn.dataset.cf);
-        document.getElementById("adCfLabel").textContent = state.crossfadeSec === 0 ? "Off" : `${state.crossfadeSec} sec`;
-        saveProAudioSettings();
-      };
-    });
-
-    document.getElementById("launchDriveModeBtn").onclick = () => {
-      buildDriveModeOverlay();
-      syncDriveModeInfo();
-      document.getElementById("adDriveModeOverlay").classList.add("open");
-    };
-  }
-
-  /* 6. Lock Screen Controls & Beat Ring Glow */
-  function updateLockScreenMetadata() {
-    if (!("mediaSession" in navigator)) return;
-    try {
-      if (state.isRadioMode) {
-        const list = typeof getVisibleRadios === "function" ? getVisibleRadios() : [];
-        const rad = list[state.radioIndex];
-        navigator.mediaSession.metadata = new MediaMetadata({
-          title: rad ? rad.name : "Live FM Radio",
-          artist: "AD Music • Live Radio",
-          album: rad?.lang || "FM Stream",
-          artwork: [{ src: rad?.logoUrl || "logo.png", sizes: "512x512", type: "image/png" }]
-        });
-      } else {
-        const song = state.songs?.[state.currentIndex];
-        if (!song) return;
-        navigator.mediaSession.metadata = new MediaMetadata({
-          title: song.title || "AD Music Track",
-          artist: song.artist || song.language || "AD Music",
-          album: song.album || "AD Music Library",
-          artwork: [{ src: song.coverUrl || "logo.png", sizes: "512x512", type: "image/png" }]
-        });
-      }
-    } catch (_) {}
-  }
-
-  function initLockScreenHandlers() {
-    if (!("mediaSession" in navigator)) return;
-    try {
-      navigator.mediaSession.setActionHandler("play", () => document.getElementById("playPauseBtn")?.click());
-      navigator.mediaSession.setActionHandler("pause", () => document.getElementById("playPauseBtn")?.click());
-      navigator.mediaSession.setActionHandler("previoustrack", () => document.getElementById("prevBtn")?.click());
-      navigator.mediaSession.setActionHandler("nexttrack", () => document.getElementById("nextBtn")?.click());
-    } catch (_) {}
-
-    if (typeof audio !== "undefined") audio.addEventListener("play", () => { updateLockScreenMetadata(); syncDriveModeInfo(); });
-    if (typeof radioAudio !== "undefined") radioAudio.addEventListener("play", () => { updateLockScreenMetadata(); syncDriveModeInfo(); });
-  }
-
-  function startBeatRingVisualizer() {
-    let ringData = null;
-    function animateRing() {
-      requestAnimationFrame(animateRing);
-      const disc = document.getElementById("playerCoverImg")?.parentElement;
-      if (!disc) return;
-      if (typeof analyserNode === "undefined" || !analyserNode || (typeof audio !== "undefined" && audio.paused && !state.isRadioMode)) {
-        disc.classList.remove("beat-ring-active");
-        return;
-      }
-      if (!ringData || ringData.length !== analyserNode.frequencyBinCount) {
-        ringData = new Uint8Array(analyserNode.frequencyBinCount);
-      }
-      analyserNode.getByteFrequencyData(ringData);
-      let lowSum = 0;
-      for (let i = 1; i < 7; i++) lowSum += ringData[i] || 0;
-      const avg = lowSum / 6;
-      if (avg > 125) {
-        const intensity = (avg - 125) / 130;
-        disc.classList.add("beat-ring-active");
-        disc.style.setProperty("--beat-glow", `${(intensity * 26).toFixed(1)}px`);
-        disc.style.setProperty("--beat-scale", `${(intensity * 0.045).toFixed(3)}`);
-      } else {
-        disc.style.setProperty("--beat-glow", "0px");
-        disc.style.setProperty("--beat-scale", "0");
-      }
-    }
-    animateRing();
-  }
-
-  function bootEqExtras() {
-    injectProCardInEq();
-    setupSmoothCrossfade();
-    initLockScreenHandlers();
-    startBeatRingVisualizer();
-    setTimeout(restoreProAudioSettings, 250);
-  }
-
-  document.addEventListener("DOMContentLoaded", bootEqExtras);
-  if (document.readyState !== "loading") bootEqExtras();
-})();
-
- /* ==================== AUTO-DJ SMART QUEUE & RINGTONE CUTTER ==================== */
-(function initAutoDjAndRingtone() {
-  state.autoDjEnabled = localStorage.getItem("ad_music_autodj") === "1";
-  const recentAutoDjHistory = [];
-/* -------------------- 1. AUTO-DJ / MOOD-MATCHED SMART QUEUE -------------------- */
-  function pickSmartNextSong() {
-    if (!Array.isArray(state.songs) || state.songs.length <= 1) return -1;
-    const current = state.songs[state.currentIndex];
-    if (!current) return (state.currentIndex + 1) % state.songs.length;
-
-    if (current.id) {
-      recentAutoDjHistory.push(current.id);
-      if (recentAutoDjHistory.length > 6) recentAutoDjHistory.shift();
-    }
-
-    const curLang = (current.language || "").toLowerCase();
-    const curCat = (current.category || "").toLowerCase();
-    const curAlb = typeof cleanAlbumName === "function" ? cleanAlbumName(current.album).toLowerCase() : "";
-
-    let bestScore = -999;
-    let candidates = [];
-
-    state.songs.forEach((s, idx) => {
-      if (idx === state.currentIndex) return;
-      let score = 0;
-      const sLang = (s.language || "").toLowerCase();
-      const sCat = (s.category || "").toLowerCase();
-      const sAlb = typeof cleanAlbumName === "function" ? cleanAlbumName(s.album).toLowerCase() : "";
-
-      if (curLang && sLang === curLang) score += 5;
-      if (curCat && sCat === curCat) score += 4;
-      if (curAlb && sAlb === curAlb) score += 1;
-      if (recentAutoDjHistory.includes(s.id)) score -= 12;
-
-      score += Math.random() * 2.5; // Slight variety among top matches
-
-      if (score > bestScore) {
-        bestScore = score;
-        candidates = [idx];
-      } else if (Math.abs(score - bestScore) < 0.5) {
-        candidates.push(idx);
-      }
-    });
-
-    return candidates.length
-      ? candidates[Math.floor(Math.random() * candidates.length)]
-      : (state.currentIndex + 1) % state.songs.length;
-  }
-
-  // Override playNextTrack so Auto-DJ picks mood-matched song when active
-  if (typeof playNextTrack === "function") {
-    const origPlayNext = playNextTrack;
-    playNextTrack = function () {
-      if (state.isRadioMode) {
-        origPlayNext();
-        return;
-      }
-      if (state.autoDjEnabled && !state.shuffle && state.songs.length > 1) {
-        const smartIdx = pickSmartNextSong();
-        if (smartIdx !== -1) {
-          playSongAtIndex(smartIdx);
-          return;
-        }
-      }
-      origPlayNext();
-    };
-  }
-
-  function injectAutoDjToggleInProCard() {
-    const proCard = document.getElementById("adProToolsCard") || document.getElementById("eqTab");
-    if (!proCard || document.getElementById("adAutoDjRow")) return;
-
-    const row = document.createElement("div");
-    row.id = "adAutoDjRow";
-    row.style.cssText = "display:flex;align-items:center;justify-content:space-between;margin-top:16px;padding:10px 12px;border-radius:12px;background:rgba(6,182,212,0.12);border:1px solid rgba(56,189,248,0.35);";
-    row.innerHTML = `
-      <div style="display:flex;align-items:center;gap:8px;">
-        <span style="font-size:16px;">🎧</span>
-        <div>
-          <div style="font-size:13px;font-weight:700;color:#f3e8ff;">Auto-DJ Smart Queue</div>
-          <div style="font-size:10.5px;color:#7dd3fc;">Plays mood & language matched next track</div>
-        </div>
-      </div>
-      <label class="switch" style="transform:scale(0.9);">
-        <input type="checkbox" id="autoDjToggle" ${state.autoDjEnabled ? "checked" : ""}>
-        <span class="slider round"></span>
-      </label>
-    `;
-    proCard.appendChild(row);
-
-    document.getElementById("autoDjToggle").onchange = e => {
-      state.autoDjEnabled = e.target.checked;
-      localStorage.setItem("ad_music_autodj", state.autoDjEnabled ? "1" : "0");
-      if (typeof showToast === "function") {
-        showToast(state.autoDjEnabled ? "🎧 Auto-DJ Smart Queue ON" : "Auto-DJ OFF");
-      }
-    };
-  }
-
-  /* -------------------- 2. CUSTOM RINGTONE / CLIP CUTTER (15s - 30s) -------------------- */
-  function audioBufferToWavBlob(audioBuffer) {
-    const numChannels = audioBuffer.numberOfChannels;
-    const sampleRate = audioBuffer.sampleRate;
-    const length = audioBuffer.length * numChannels * 2;
-    const buffer = new ArrayBuffer(44 + length);
-    const view = new DataView(buffer);
-
-    function writeStr(offset, str) {
-      for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
-    }
-
-    writeStr(0, "RIFF");
-    view.setUint32(4, 36 + length, true);
-    writeStr(8, "WAVE");
-    writeStr(12, "fmt ");
-    view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true); // PCM
-    view.setUint16(22, numChannels, true);
-    view.setUint32(24, sampleRate, true);
-    view.setUint32(28, sampleRate * numChannels * 2, true);
-    view.setUint16(32, numChannels * 2, true);
-    view.setUint16(34, 16, true);
-    writeStr(36, "data");
-    view.setUint32(40, length, true);
-
-    let offset = 44;
-    const channels = [];
-    for (let c = 0; c < numChannels; c++) channels.push(audioBuffer.getChannelData(c));
-
-    for (let i = 0; i < audioBuffer.length; i++) {
-      for (let c = 0; c < numChannels; c++) {
-        let sample = Math.max(-1, Math.min(1, channels[c][i]));
-        view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7FFF, true);
-        offset += 2;
-      }
-    }
-    return new Blob([buffer], { type: "audio/wav" });
-  }
-
-  function openRingtoneCutterModal() {
-    if (state.isRadioMode) {
-      if (typeof showToast === "function") showToast("Switch to Music mode to cut ringtone");
-      return;
-    }
-    const song = state.songs?.[state.currentIndex];
-    if (!song || !audio.src || !audio.duration || isNaN(audio.duration)) {
-      if (typeof showToast === "function") showToast("Play a song first to cut ringtone");
-      return;
-    }
-
-    const old = document.getElementById("adRingtoneModal");
-    if (old) old.remove();
-
-    const maxDur = Math.floor(audio.duration);
-    const initialStart = Math.min(Math.floor(audio.currentTime || 0), Math.max(0, maxDur - 15));
-    let clipLen = 20;
-    let previewTimer = null;
-
-    const modal = document.createElement("div");
-    modal.id = "adRingtoneModal";
-    modal.style.cssText = `
-      position:fixed; inset:0; z-index:99996; background:rgba(4,7,18,0.88);
-      backdrop-filter:blur(10px); display:flex; align-items:center; justify-content:center; padding:16px;
-    `;
-    modal.innerHTML = `
-      <div style="width:100%;max-width:390px;background:#100c24;border:1px solid rgba(168,85,247,0.45);border-radius:20px;padding:18px;color:#f8fafc;box-shadow:0 20px 50px rgba(0,0,0,0.8);">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-          <h3 style="margin:0;font-size:16px;color:#e9d5ff;">✂️ Ringtone / Clip Cutter</h3>
-          <button id="closeRtModal" style="background:rgba(255,255,255,0.1);border:none;color:#fff;width:28px;height:28px;border-radius:50%;cursor:pointer;">✕</button>
-        </div>
-        <div style="font-size:12.5px;color:#38bdf8;font-weight:600;margin-bottom:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-          🎵 ${song.title}
-        </div>
-
-        <div style="margin-bottom:12px;">
-          <div style="display:flex;justify-content:space-between;font-size:12px;color:#cbd5e1;margin-bottom:6px;">
-            <span>Start Position</span>
-            <strong id="rtStartLabel" style="color:#00f5d4;">${formatTime(initialStart)}</strong>
-          </div>
-          <input type="range" id="rtStartSlider" min="0" max="${Math.max(1, maxDur - 5)}" value="${initialStart}" style="width:100%;accent-color:#a855f7;">
-        </div>
-
-        <div style="margin-bottom:14px;">
-          <div style="font-size:12px;color:#cbd5e1;margin-bottom:6px;">Clip Duration</div>
-          <div style="display:flex;gap:8px;">
-            <button class="ad-mini-pill rt-len-btn" data-len="15">15 sec</button>
-            <button class="ad-mini-pill rt-len-btn active" data-len="20">20 sec</button>
-            <button class="ad-mini-pill rt-len-btn" data-len="30">30 sec</button>
-          </div>
-        </div>
-
-        <div id="rtStatusText" style="font-size:11.5px;color:#c084fc;text-align:center;min-height:18px;margin-bottom:10px;">
-          Ready to trim & download
-        </div>
-
-        <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:10px;">
-          <button id="rtPreviewBtn" style="padding:10px;border-radius:12px;border:1px solid rgba(56,189,248,0.5);background:rgba(56,189,248,0.16);color:#7dd3fc;font-weight:700;font-size:13px;cursor:pointer;">
-            ▶ Preview
-          </button>
-          <button id="rtDownloadBtn" style="padding:10px;border-radius:12px;border:none;background:linear-gradient(135deg,#9333ea,#06b6d4);color:#fff;font-weight:700;font-size:13px;cursor:pointer;">
-            ⬇ Save Ringtone
-          </button>
-        </div>
-      </div>
-    `;
-    document.body.appendChild(modal);
-
-    const startSlider = document.getElementById("rtStartSlider");
-    const startLabel = document.getElementById("rtStartLabel");
-    const statusText = document.getElementById("rtStatusText");
-
-    startSlider.oninput = () => {
-      startLabel.textContent = formatTime(Number(startSlider.value));
-    };
-
-    modal.querySelectorAll(".rt-len-btn").forEach(btn => {
-      btn.onclick = () => {
-        modal.querySelectorAll(".rt-len-btn").forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        clipLen = Number(btn.dataset.len);
-      };
-    });
-
-    document.getElementById("rtPreviewBtn").onclick = () => {
-      clearTimeout(previewTimer);
-      const startSec = Number(startSlider.value);
-      audio.currentTime = startSec;
-      audio.play();
-      if (typeof setPlayingState === "function") setPlayingState(true);
-      statusText.textContent = `Playing ${clipLen}s preview from ${formatTime(startSec)}...`;
-      previewTimer = setTimeout(() => {
-        audio.pause();
-        if (typeof setPlayingState === "function") setPlayingState(false);
-        statusText.textContent = "Preview finished";
-      }, clipLen * 1000);
-    };
-
-    document.getElementById("rtDownloadBtn").onclick = async () => {
-      const btn = document.getElementById("rtDownloadBtn");
-      btn.disabled = true;
-      btn.textContent = "Cutting...";
-      statusText.textContent = "Decoding & trimming audio clip...";
-
-      try {
-        const startSec = Number(startSlider.value);
-        const res = await fetch(audio.src);
-        const arrayBuf = await res.arrayBuffer();
-        const decodeCtx = new (window.AudioContext || window.webkitAudioContext)();
-        const decoded = await decodeCtx.decodeAudioData(arrayBuf);
-
-        const sr = decoded.sampleRate;
-        const startSample = Math.floor(startSec * sr);
-        const endSample = Math.min(decoded.length, Math.floor((startSec + clipLen) * sr));
-        const frameCount = Math.max(1, endSample - startSample);
-
-        const trimmed = decodeCtx.createBuffer(decoded.numberOfChannels, frameCount, sr);
-        for (let ch = 0; ch < decoded.numberOfChannels; ch++) {
-          const srcData = decoded.getChannelData(ch);
-          const dstData = trimmed.getChannelData(ch);
-          for (let i = 0; i < frameCount; i++) {
-            // Smooth 0.15s fade-in & fade-out on ringtone edges
-            let gain = 1;
-            const fadeSamples = Math.floor(sr * 0.15);
-            if (i < fadeSamples) gain = i / fadeSamples;
-            else if (i > frameCount - fadeSamples) gain = (frameCount - i) / fadeSamples;
-            dstData[i] = srcData[startSample + i] * gain;
-          }
-        }
-
-        const wavBlob = audioBufferToWavBlob(trimmed);
-        const dlUrl = URL.createObjectURL(wavBlob);
-        const a = document.createElement("a");
-        const safeName = (song.title || "AD_Ringtone").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 28);
-        a.href = dlUrl;
-        a.download = `${safeName}_Ringtone_${clipLen}s.wav`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(dlUrl), 3000);
-
-        statusText.textContent = "✅ Ringtone saved to Downloads!";
-        if (typeof showToast === "function") showToast("✂️ Ringtone saved!");
-      } catch (err) {
-        statusText.textContent = "⚠️ Could not cut cloud stream (download track offline first)";
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "⬇ Save Ringtone";
-      }
-    };
-
-    const closeModal = () => {
-      clearTimeout(previewTimer);
-      modal.remove();
-    };
-    document.getElementById("closeRtModal").onclick = closeModal;
-    modal.onclick = e => { if (e.target === modal) closeModal(); };
-  }
-
-  function injectRingtoneButtonInPlayer() {
-    const offlineBtn = document.getElementById("offlineBtn");
-    if (!offlineBtn || document.getElementById("ringtoneCutBtn")) return;
-
-    const btn = offlineBtn.cloneNode(false);
-    btn.id = "ringtoneCutBtn";
-    btn.title = "Cut Ringtone (15s-30s)";
-    btn.innerHTML = "✂️";
-    btn.style.fontSize = "15px";
-    offlineBtn.parentElement.insertBefore(btn, offlineBtn.nextSibling);
-    btn.onclick = openRingtoneCutterModal;
-
-    // Hide in Radio mode just like offlineBtn
-    const origSync = syncPlayerModeControls;
-    syncPlayerModeControls = function (isRadio) {
-      origSync(isRadio);
-      const rtBtn = document.getElementById("ringtoneCutBtn");
-      if (rtBtn) rtBtn.style.display = isRadio ? "none" : "";
-    };
-  }
-
-  function bootNewFeatures() {
-    setTimeout(injectAutoDjToggleInProCard, 120);
-    injectRingtoneButtonInPlayer();
-  }
-
-  document.addEventListener("DOMContentLoaded", bootNewFeatures);
-  if (document.readyState !== "loading") bootNewFeatures();
-})();
-/* ==================== EQ TAB VOLUME & BOOST CLONE (CLEAN SIZE + BIG SPARK & FIRE FX) ==================== */
-(function initEqVolumeClone() {
-  if (!document.getElementById("adEqVolFxStyles")) {
-    const st = document.createElement("style");
-    st.id = "adEqVolFxStyles";
-    st.textContent = `
-      /* 0-100% Large Cyan-Purple Spark Particle */
-      .ad-vol-spark {
-        position: fixed;
-        width: 7px;
-        height: 7px;
-        border-radius: 50%;
-        pointer-events: none;
-        z-index: 99999;
-        background: radial-gradient(circle, #ffffff 0%, #38bdf8 50%, #a855f7 100%);
-        box-shadow: 0 0 10px #00f5d4, 0 0 18px #a855f7;
-        animation: adVolSparkAnim 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-      }
-      @keyframes adVolSparkAnim {
-        0%   { opacity: 1; transform: translate(-50%, -50%) scale(1.35); }
-        100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.1); }
-      }
-
-      /* 100-200% Large Rising Fire Flame Particle */
-      .ad-vol-fire {
-        position: fixed;
-        width: 14px;
-        height: 20px;
-        border-radius: 50% 50% 35% 35%;
-        pointer-events: none;
-        z-index: 99999;
-        background: radial-gradient(circle at 50% 70%, #fef08a 0%, #f97316 55%, #dc2626 95%);
-        box-shadow: 0 0 14px #f97316, 0 0 24px #ef4444;
-        filter: blur(0.4px);
-        animation: adVolFireRise 0.65s ease-out forwards;
-      }
-      @keyframes adVolFireRise {
-        0%   { opacity: 1; transform: translate(-50%, -50%) scale(1.15) rotate(0deg); }
-        50%  { opacity: 0.95; transform: translate(calc(-50% + var(--fx) * 0.5), calc(-50% - 34px)) scale(1.35) rotate(var(--rot)); }
-        100% { opacity: 0; transform: translate(calc(-50% + var(--fx)), calc(-50% - 72px)) scale(0.25) rotate(calc(var(--rot) * 1.5)); }
-      }
-    `;
-    document.head.appendChild(st);
-  }
-
-  let lastFxTime = 0;
-
-  function spawnSparkAboveFinger(x, y) {
-    const now = performance.now();
-    if (now - lastFxTime < 35) return;
-    lastFxTime = now;
-
-    const originY = Math.max(28, y - 42);
-    for (let i = 0; i < 8; i++) {
-      const sp = document.createElement("span");
-      sp.className = "ad-vol-spark";
-      const angle = -Math.PI + Math.random() * Math.PI;
-      const dist = 18 + Math.random() * 34;
-      sp.style.left = `${x}px`;
-      sp.style.top = `${originY}px`;
-      sp.style.setProperty("--dx", `${Math.cos(angle) * dist}px`);
-      sp.style.setProperty("--dy", `${Math.sin(angle) * dist - 10}px`);
-      document.body.appendChild(sp);
-      setTimeout(() => sp.remove(), 560);
-    }
-  }
-
-  function spawnFireAboveFinger(x, y, intensity = 1) {
-    const now = performance.now();
-    if (now - lastFxTime < 32) return;
-    lastFxTime = now;
-
-    const originY = Math.max(30, y - 44);
-    const flames = Math.max(4, Math.round(4 + intensity * 5));
-    for (let i = 0; i < flames; i++) {
-      const fl = document.createElement("span");
-      fl.className = "ad-vol-fire";
-      const spreadX = (Math.random() - 0.5) * 44;
-      const rot = `${(Math.random() - 0.5) * 35}deg`;
-      fl.style.left = `${x + (Math.random() - 0.5) * 18}px`;
-      fl.style.top = `${originY}px`;
-      fl.style.setProperty("--fx", `${spreadX}px`);
-      fl.style.setProperty("--rot", rot);
-      document.body.appendChild(fl);
-      setTimeout(() => fl.remove(), 660);
-    }
-  }
-
-  function getThumbScreenCoords(slider) {
-    const rect = slider.getBoundingClientRect();
-    const min = Number(slider.min || 0);
-    const max = Number(slider.max || 100);
-    const val = Number(slider.value || 0);
-    const ratio = (val - min) / Math.max(1, max - min);
-    const x = rect.left + 8 + ratio * (rect.width - 16);
-    const y = rect.top + rect.height / 2;
-    return { x, y, ratio };
-  }
-
-  function injectVolumeCloneInEq() {
-    const eqTab = document.getElementById("eqTab");
-    const mainVol = document.getElementById("volSlider");
-    const mainBoost = document.getElementById("boostSlider");
-    if (!eqTab || !mainVol || document.getElementById("eqVolCloneCard")) return;
-
-    const card = document.createElement("div");
-    card.id = "eqVolCloneCard";
-    card.className = "ad-pro-card";
-    card.style.marginTop = "12px";
-    card.innerHTML = `
-      <div class="ad-pro-title">
-        <span>🔊 Master Volume</span>
-        <span id="eqCloneVolVal" style="font-size:12px;color:#00f5d4;">${mainVol.value}%</span>
-      </div>
-      <input type="range" id="eqCloneVolSlider" min="0" max="100" step="1" value="${mainVol.value}" style="width:100%;accent-color:#00f5d4;cursor:pointer;">
-
-      <div id="eqCloneBoostWrap" style="margin-top:14px;display:${state.isRadioMode ? "none" : "block"};">
-        <div class="ad-pro-title">
-          <span>🚀 Preamp Boost</span>
-          <span id="eqCloneBoostVal" style="font-size:12px;color:#f97316;">${mainBoost ? mainBoost.value : 100}%</span>
-        </div>
-        <input type="range" id="eqCloneBoostSlider" min="100" max="200" step="1" value="${mainBoost ? mainBoost.value : 100}" style="width:100%;accent-color:#f97316;cursor:pointer;">
-      </div>
-    `;
-
-    const proCard = document.getElementById("adProToolsCard");
-    if (proCard) eqTab.insertBefore(card, proCard);
-    else eqTab.appendChild(card);
-
-    const cloneVol = document.getElementById("eqCloneVolSlider");
-    const cloneVolLbl = document.getElementById("eqCloneVolVal");
-    const cloneBoost = document.getElementById("eqCloneBoostSlider");
-    const cloneBoostLbl = document.getElementById("eqCloneBoostVal");
-
-    // 1. 0-100% Volume -> Sync + Large Spark Above Finger (No Floating Percentage Badge)
-    cloneVol.oninput = () => {
-      cloneVolLbl.textContent = `${cloneVol.value}%`;
-      mainVol.value = cloneVol.value;
-      mainVol.dispatchEvent(new Event("input"));
-
-      const pos = getThumbScreenCoords(cloneVol);
-      spawnSparkAboveFinger(pos.x, pos.y);
-    };
-
-    // 2. 100-200% Boost -> Sync + Large Fire Above Finger (No Floating Percentage Badge)
-    if (cloneBoost && mainBoost) {
-      cloneBoost.oninput = () => {
-        cloneBoostLbl.textContent = `${cloneBoost.value}%`;
-        mainBoost.value = cloneBoost.value;
-        mainBoost.dispatchEvent(new Event("input"));
-
-        const pos = getThumbScreenCoords(cloneBoost);
-        spawnFireAboveFinger(pos.x, pos.y, pos.ratio);
-      };
-    }
-
-    // 3. Main Player -> EQ Clone Sync
-    mainVol.addEventListener("input", () => {
-      cloneVol.value = mainVol.value;
-      cloneVolLbl.textContent = `${mainVol.value}%`;
-    });
-
-    if (mainBoost && cloneBoost) {
-      mainBoost.addEventListener("input", () => {
-        cloneBoost.value = mainBoost.value;
-        cloneBoostLbl.textContent = `${mainBoost.value}%`;
-      });
-    }
-
-    if (typeof syncPlayerModeControls === "function") {
-      const origSync = syncPlayerModeControls;
-      syncPlayerModeControls = function (isRadio) {
-        origSync(isRadio);
-        const wrap = document.getElementById("eqCloneBoostWrap");
-        if (wrap) wrap.style.display = isRadio ? "none" : "block";
-      };
-    }
-  }
-
-  document.addEventListener("DOMContentLoaded", () => setTimeout(injectVolumeCloneInEq, 150));
-  if (document.readyState !== "loading") setTimeout(injectVolumeCloneInEq, 150);
-})();
-/* ==================== TAP-TO-DANCE BEAT-REACTIVE NEON DANCER (CIRCLE ONLY) ==================== */
-(function initTapDancingMan() {
-  if (!document.getElementById("adDancingManStyles")) {
-    const st = document.createElement("style");
-    st.id = "adDancingManStyles";
-    st.textContent = `
-      #adDancerOverlay {
-        position: absolute;
-        top: 50%;
-        left: 50%;
-        transform: translate(-50%, -50%) scale(0.7);
-        width: 152px;
-        height: 152px;
-        border-radius: 50%;
-        z-index: 5;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: radial-gradient(circle at 50% 35%, rgba(28, 16, 56, 0.92), rgba(6, 12, 26, 0.96));
-        border: 2px solid rgba(0, 245, 212, 0.65);
-        box-shadow: inset 0 0 24px rgba(168, 85, 247, 0.55), 0 0 20px rgba(0, 245, 212, 0.45);
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity 0.25s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-        overflow: hidden;
-      }
-      #adDancerOverlay.active {
-        opacity: 1;
-        transform: translate(-50%, -50%) scale(1);
-      }
-      .ad-dancer-floor {
-        position: absolute;
-        bottom: 16px;
-        width: 84px;
-        height: 16px;
-        border-radius: 50%;
-        background: radial-gradient(ellipse at center, rgba(0, 245, 212, 0.65) 0%, rgba(168, 85, 247, 0.25) 55%, transparent 75%);
-        filter: blur(2px);
-      }
-      .ad-dancer-note {
-        position: absolute;
-        font-size: 13px;
-        font-weight: 800;
-        color: #00f5d4;
-        text-shadow: 0 0 8px #a855f7;
-        animation: adNoteFloat 1.8s infinite ease-in-out;
-        opacity: 0.85;
-      }
-      @keyframes adNoteFloat {
-        0%, 100% { transform: translateY(0px) rotate(-8deg); opacity: 0.5; }
-        50%      { transform: translateY(-9px) rotate(10deg); opacity: 1; }
-      }
-    `;
-    document.head.appendChild(st);
-  }
-
-  let dancerActive = false;
-  let dancerAnimId = null;
-  let dancerFreqData = null;
-  let dancePhase = 0;
-
-  function setupCircleDancer() {
-    const coverImg = document.getElementById("playerCoverImg");
-    const coverFb = document.getElementById("playerCoverFallback");
-    if (!coverImg || !coverFb) return;
-
-    const parent = coverImg.parentElement;
-    if (!parent || document.getElementById("adDancerOverlay")) return;
-
-    const overlay = document.createElement("div");
-    overlay.id = "adDancerOverlay";
-    overlay.innerHTML = `
-      <div class="ad-dancer-floor" id="adDancerFloor"></div>
-      <span class="ad-dancer-note" style="top:24px;left:26px;">♪</span>
-      <span class="ad-dancer-note" style="top:28px;right:24px;animation-delay:0.6s;color:#e879f9;">♫</span>
-
-      <svg id="adDancerSvg" viewBox="0 0 120 120" width="118" height="118" style="z-index:2;overflow:visible;">
-        <defs>
-          <linearGradient id="neonManGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#00f5d4"/>
-            <stop offset="50%" stop-color="#38bdf8"/>
-            <stop offset="100%" stop-color="#c084fc"/>
-          </linearGradient>
-          <filter id="neonManGlow" x="-30%" y="-30%" width="160%" height="160%">
-            <feGaussianBlur stdDeviation="2.2" result="blur"/>
-            <feMerge>
-              <feMergeNode in="blur"/>
-              <feMergeNode in="SourceGraphic"/>
-            </feMerge>
-          </filter>
-        </defs>
-
-        <g id="dancerBodyGroup" filter="url(#neonManGlow)" stroke="url(#neonManGrad)" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round" fill="none">
-          <!-- Head + Headphones -->
-          <g id="dancerHead">
-            <circle cx="60" cy="26" r="10.5" fill="rgba(0,245,212,0.18)"/>
-            <path d="M 48 25 A 12 12 0 0 1 72 25" stroke="#f0abfc" stroke-width="3.2"/>
-            <circle cx="48" cy="26" r="3" fill="#00f5d4" stroke="none"/>
-            <circle cx="72" cy="26" r="3" fill="#00f5d4" stroke="none"/>
-          </g>
-
-          <!-- Torso -->
-          <path id="dancerTorso" d="M 60 38 L 60 66" stroke-width="6"/>
-
-          <!-- Left Arm (Elbow + Hand) -->
-          <polyline id="dancerLeftArm" points="60,44 43,36 33,22"/>
-
-          <!-- Right Arm (Elbow + Hand) -->
-          <polyline id="dancerRightArm" points="60,44 77,52 89,40"/>
-
-          <!-- Left Leg (Knee + Foot) -->
-          <polyline id="dancerLeftLeg" points="60,66 47,84 41,102"/>
-
-          <!-- Right Leg (Knee + Foot) -->
-          <polyline id="dancerRightLeg" points="60,66 74,83 81,101"/>
-        </g>
-      </svg>
-    `;
-    parent.appendChild(overlay);
-
-    // Sirf circle ke andar tap karne par hi toggle ho
-    function handleCircleTap(e) {
-      e.stopPropagation();
-      dancerActive = !dancerActive;
-      overlay.classList.toggle("active", dancerActive);
-      if (dancerActive) {
-        startDancerLoop();
-      } else if (dancerAnimId) {
-        cancelAnimationFrame(dancerAnimId);
-        dancerAnimId = null;
-      }
-    }
-
-    coverImg.style.cursor = "pointer";
-    coverFb.style.cursor = "pointer";
-    coverImg.addEventListener("click", handleCircleTap);
-    coverFb.addEventListener("click", handleCircleTap);
-  }
-
-  function startDancerLoop() {
-    if (dancerAnimId) cancelAnimationFrame(dancerAnimId);
-
-    const bodyG = document.getElementById("dancerBodyGroup");
-    const headG = document.getElementById("dancerHead");
-    const leftArm = document.getElementById("dancerLeftArm");
-    const rightArm = document.getElementById("dancerRightArm");
-    const leftLeg = document.getElementById("dancerLeftLeg");
-    const rightLeg = document.getElementById("dancerRightLeg");
-    const floor = document.getElementById("adDancerFloor");
-
-    function animateDance() {
-      if (!dancerActive) return;
-      dancerAnimId = requestAnimationFrame(animateDance);
-
-      const isPlayingNow = Boolean(state.isPlaying);
-      let beatPower = 0;
-
-      if (isPlayingNow && !state.isRadioMode && typeof analyserNode !== "undefined" && analyserNode) {
-        if (!dancerFreqData || dancerFreqData.length !== analyserNode.frequencyBinCount) {
-          dancerFreqData = new Uint8Array(analyserNode.frequencyBinCount);
-        }
-        analyserNode.getByteFrequencyData(dancerFreqData);
-        let low = 0;
-        for (let i = 1; i < 7; i++) low += dancerFreqData[i] || 0;
-        beatPower = Math.max(0, (low / 6 - 95) / 145); // 0 to 1+
-      } else if (isPlayingNow) {
-        beatPower = 0.45 + Math.sin(dancePhase * 1.6) * 0.35;
-      }
-
-      const speed = isPlayingNow ? (0.11 + beatPower * 0.09) : 0.025;
-      dancePhase += speed;
-
-      const bounceY = isPlayingNow ? Math.abs(Math.sin(dancePhase)) * (5 + beatPower * 7) : Math.sin(dancePhase) * 1.5;
-      const swayX = Math.sin(dancePhase * 0.5) * (isPlayingNow ? 4.5 : 1);
-      const groove = Math.sin(dancePhase);
-      const oppGroove = Math.cos(dancePhase);
-
-      if (bodyG) {
-        bodyG.setAttribute("transform", `translate(${swayX.toFixed(1)}, ${(-bounceY).toFixed(1)})`);
-      }
-      if (headG) {
-        const headTilt = groove * (isPlayingNow ? 10 : 2);
-        headG.setAttribute("transform", `rotate(${headTilt.toFixed(1)} 60 36)`);
-      }
-
-      // Dynamic Arms (Disco / Hip-Hop wave synced to beat)
-      if (leftArm && rightArm) {
-        const lElbowX = 42 + groove * 4;
-        const lElbowY = 38 - oppGroove * 8 - beatPower * 6;
-        const lHandX = 30 + oppGroove * 9;
-        const lHandY = 20 + groove * 12 - beatPower * 10;
-        leftArm.setAttribute("points", `60,44 ${lElbowX.toFixed(1)},${lElbowY.toFixed(1)} ${lHandX.toFixed(1)},${lHandY.toFixed(1)}`);
-
-        const rElbowX = 78 + groove * 4;
-        const rElbowY = 38 + oppGroove * 8 - beatPower * 6;
-        const rHandX = 90 + oppGroove * 9;
-        const rHandY = 22 - groove * 12 - beatPower * 10;
-        rightArm.setAttribute("points", `60,44 ${rElbowX.toFixed(1)},${rElbowY.toFixed(1)} ${rHandX.toFixed(1)},${rHandY.toFixed(1)}`);
-      }
-
-      // Dynamic Legs (Knee bend & foot step)
-      if (leftLeg && rightLeg) {
-        const lKneeX = 46 - Math.abs(groove) * 5;
-        const lKneeY = 83 + bounceY * 0.35;
-        const lFootX = 39 - groove * 6;
-        const lFootY = 102 - Math.max(0, groove) * (5 + beatPower * 6);
-        leftLeg.setAttribute("points", `60,66 ${lKneeX.toFixed(1)},${lKneeY.toFixed(1)} ${lFootX.toFixed(1)},${lFootY.toFixed(1)}`);
-
-        const rKneeX = 74 + Math.abs(oppGroove) * 5;
-        const rKneeY = 83 + bounceY * 0.35;
-        const rFootX = 81 - groove * 6;
-        const rFootY = 102 - Math.max(0, -groove) * (5 + beatPower * 6);
-        rightLeg.setAttribute("points", `60,66 ${rKneeX.toFixed(1)},${rKneeY.toFixed(1)} ${rFootX.toFixed(1)},${rFootY.toFixed(1)}`);
-      }
-
-      if (floor) {
-        const floorScale = 0.85 + beatPower * 0.35;
-        floor.style.transform = `scaleX(${floorScale.toFixed(2)})`;
-      }
-    }
-
-    animateDance();
-  }
-
-  document.addEventListener("DOMContentLoaded", () => setTimeout(setupCircleDancer, 150));
-  if (document.readyState !== "loading") setTimeout(setupCircleDancer, 150);
-})();
-/* ==================== FORCE DEFAULT VOLUME TO 25% ON APP OPEN ==================== */
-(function forceDefaultVolume25() {
-  function applyDefaultVol() {
-    const volSlider = document.getElementById("volSlider");
-    const volVal = document.getElementById("volVal");
-    const cloneVol = document.getElementById("eqCloneVolSlider");
-    const cloneVolLbl = document.getElementById("eqCloneVolVal");
-
-    if (volSlider) {
-      volSlider.value = "25";
-      if (volVal) volVal.textContent = "25%";
-    }
-    if (cloneVol) {
-      cloneVol.value = "25";
-      if (cloneVolLbl) cloneVolLbl.textContent = "25%";
-    }
-    if (typeof radioAudio !== "undefined") radioAudio.volume = 0.25;
-    if (typeof gainNode !== "undefined" && gainNode) {
-      const boost = Number(document.getElementById("boostSlider")?.value || 100) / 100;
-      gainNode.gain.value = 0.25 * boost;
-    }
-  }
-
-  document.addEventListener("DOMContentLoaded", applyDefaultVol);
-  if (document.readyState !== "loading") applyDefaultVol();
-  setTimeout(applyDefaultVol, 300);
-})();
-/* ==================== MASTER VOLUME CAP + BOOST REMOVAL + EQ & NAVBAR FIT ==================== */
-(function finalizeMasterCapAndEqUi() {
-  if (typeof state !== "undefined") {
-    const savedCap = localStorage.getItem("admusic_master_vol_cap");
-    state.masterVolumeCap = savedCap !== null
-      ? Math.max(0, Math.min(100, Number(savedCap)))
-      : (typeof state.masterVolumeCap === "number" ? state.masterVolumeCap : 100);
-  }
-
-  window.getEffectiveMasterVolume = function getEffectiveMasterVolume(userSliderVal) {
-    const rawUser = userSliderVal !== undefined
-      ? Number(userSliderVal)
-      : Number(document.getElementById("volSlider")?.value ?? 25);
-    const userPct = Math.max(0, Math.min(100, rawUser)) / 100;
-    const capPct = Math.max(0, Math.min(100, Number(state?.masterVolumeCap ?? 100))) / 100;
-    return Math.max(0, Math.min(1, userPct * capPct));
-  };
-
-  window.applyEffectiveVolume = function applyEffectiveVolume(userSliderVal) {
-    const effVol = window.getEffectiveMasterVolume(userSliderVal);
-    if (typeof radioAudio !== "undefined" && radioAudio) {
-      radioAudio.volume = effVol;
-    }
-    if (typeof gainNode !== "undefined" && gainNode && typeof audioCtx !== "undefined" && audioCtx) {
-      gainNode.gain.setTargetAtTime(effVol, audioCtx.currentTime, 0.015);
-    } else if (typeof audio !== "undefined" && audio) {
-      audio.volume = effVol;
-    }
-  };
-
-  function enforceNoBoostAndCap() {
-    ["boostLine", "boostSlider", "eqCloneBoostWrap", "eqCloneBoostSlider", "driveCloneBoostWrap", "driveCloneBoostSlider"].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) {
-        el.style.setProperty("display", "none", "important");
-        if (el.tagName === "INPUT") el.value = "100";
-      }
-    });
-    window.applyEffectiveVolume();
-  }
-
-  function injectEqAndNavbarFixCss() {
-    if (document.getElementById("adEqAndNavbarFixCSS")) return;
-    const st = document.createElement("style");
-    st.id = "adEqAndNavbarFixCSS";
-    st.textContent = `
-      html, body, #appShell, .app-shell, .main-content, .tab-view {
-        max-width: 100vw !important;
-        overflow-x: hidden !important;
-        box-sizing: border-box !important;
-      }
-      .tab-view, #eqTab, #tracksTab, #radioTab, #settingsTab {
-        padding-bottom: 92px !important;
-      }
-      .nav-tabs, .top-tabs, [class*="top-nav"] {
-        display: flex !important;
-        width: 100% !important;
-        max-width: 100% !important;
-        gap: 4px !important;
-        padding: 4px 6px !important;
-        box-sizing: border-box !important;
-      }
-      .nav-tab {
-        flex: 1 1 0 !important;
-        min-width: 0 !important;
-        padding: 7px 4px !important;
-        font-size: 11.5px !important;
-        white-space: nowrap !important;
-        overflow: hidden !important;
-        text-overflow: ellipsis !important;
-      }
-      #eqTab, #eqTab * {
-        max-width: 100% !important;
-        box-sizing: border-box !important;
-      }
-      #eqTab .eq-presets, #eqTab .ac-grid, #eqTab .ad-pill-row,
-      #eqTab [class*="preset"], #eqTab [class*="acoustic"] {
-        display: flex !important;
-        flex-wrap: wrap !important;
-        gap: 6px !important;
-        width: 100% !important;
-      }
-      #eqTab .eq-preset-btn, #eqTab .ac-btn, #eqTab .ad-mini-pill {
-        flex: 1 1 calc(25% - 6px) !important;
-        min-width: 64px !important;
-        padding: 7px 5px !important;
-        font-size: 11px !important;
-        white-space: nowrap !important;
-        overflow: hidden !important;
-        text-overflow: ellipsis !important;
-      }
-      #eqBandsGrid {
-        display: grid !important;
-        grid-template-columns: repeat(10, minmax(0, 1fr)) !important;
-        gap: 3px !important;
-        width: 100% !important;
-      }
-      #boostLine, #boostSlider, #eqCloneBoostWrap, #driveCloneBoostWrap {
-        display: none !important;
-      }
-    `;
-    document.head.appendChild(st);
-  }
-
-  window.injectAdminMasterVolumeBox = function injectAdminMasterVolumeBox() {
-    const adminSec = document.getElementById("adminSection");
-    if (!adminSec || document.getElementById("adminMasterVolBox")) return;
-
-    const curCap = Math.max(0, Math.min(100, Number(state?.masterVolumeCap ?? 100)));
-    const box = document.createElement("div");
-    box.id = "adminMasterVolBox";
-    box.style.cssText = `
-      margin: 10px 0; padding: 12px; border-radius: 12px;
-      background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.3);
-    `;
-    box.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-        <strong style="font-size:12.5px;color:#7dd3fc;">🎚️ User Master Volume Limit</strong>
-        <span id="adminMasterVolLbl" style="font-size:12.5px;font-weight:700;color:#00f5d4;">${curCap}%</span>
-      </div>
-      <div class="muted" style="font-size:11px;margin-bottom:8px;">
-        Yahan se kam karne par sabhi users ko volume utna hi kam milega (0–100%).
-      </div>
-      <input type="range" id="adminMasterVolSlider" min="0" max="100" step="1" value="${curCap}" style="width:100%;accent-color:#00f5d4;cursor:pointer;margin-bottom:8px;">
-      <button id="saveMasterVolBtn" type="button" class="btn-primary full-w">Save Master Volume Limit</button>
-    `;
-
-    const bcastBox = document.getElementById("adminBroadcastBox");
-    if (bcastBox && bcastBox.nextSibling) adminSec.insertBefore(box, bcastBox.nextSibling);
-    else adminSec.prepend(box);
-
-    const slider = document.getElementById("adminMasterVolSlider");
-    const lbl = document.getElementById("adminMasterVolLbl");
-    const saveBtn = document.getElementById("saveMasterVolBtn");
-
-    slider.oninput = () => {
-      const val = Number(slider.value);
-      lbl.textContent = `${val}%`;
-      if (typeof state !== "undefined") state.masterVolumeCap = val;
-      localStorage.setItem("admusic_master_vol_cap", String(val));
-      window.applyEffectiveVolume();
-    };
-
-    saveBtn.onclick = async () => {
-      const capVal = Number(slider.value);
-      if (typeof state !== "undefined") state.masterVolumeCap = capVal;
-      localStorage.setItem("admusic_master_vol_cap", String(capVal));
-      window.applyEffectiveVolume();
-
-      if (typeof GAS_WEBAPP_URL !== "undefined" && state?.user?.email) {
-        saveBtn.disabled = true;
-        saveBtn.textContent = "Saving...";
-        try {
-          const res = await fetch(GAS_WEBAPP_URL, {
-            method: "POST",
-            headers: { "Content-Type": "text/plain;charset=utf-8" },
-            body: JSON.stringify({
-              action: "setMasterVolumeCap",
-              email: state.user.email,
-              masterVolumeCap: capVal
-            })
-          });
-          const data = await res.json();
-          if (typeof showToast === "function") showToast(data.message || `Master volume set to ${capVal}%`);
-        } catch (_) {
-          if (typeof showToast === "function") showToast(`Saved locally: ${capVal}%`);
-        } finally {
-          saveBtn.disabled = false;
-          saveBtn.textContent = "Save Master Volume Limit";
-        }
-      }
-    };
-  };
-
-  document.addEventListener("input", e => {
-    if (!e.target) return;
-    if (e.target.id === "volSlider") {
-      const lbl = document.getElementById("volVal");
-      if (lbl) lbl.textContent = `${e.target.value}%`;
-      window.applyEffectiveVolume(e.target.value);
-    } else if (e.target.id === "eqCloneVolSlider") {
-      const mainVol = document.getElementById("volSlider");
-      if (mainVol) {
-        mainVol.value = e.target.value;
-        const lbl = document.getElementById("volVal");
-        if (lbl) lbl.textContent = `${e.target.value}%`;
-      }
-      window.applyEffectiveVolume(e.target.value);
-    }
-  });
-
-  if (typeof loadAdminData === "function") {
-    const origLoadAdminData = loadAdminData;
-    loadAdminData = async function (...args) {
-      const res = await origLoadAdminData.apply(this, args);
-      window.injectAdminMasterVolumeBox();
-      return res;
-    };
-  }
-
-  function bootFinalFixes() {
-    injectEqAndNavbarFixCss();
-    enforceNoBoostAndCap();
-    if (typeof state !== "undefined" && state?.user?.role === "ADMIN") {
-      window.injectAdminMasterVolumeBox();
-    }
-  }
-
-  document.addEventListener("DOMContentLoaded", () => setTimeout(bootFinalFixes, 220));
-  if (document.readyState !== "loading") setTimeout(bootFinalFixes, 220);
-  setTimeout(bootFinalFixes, 600);
-})();
-/* ==================== MAIN PLAYER VISIBLE VOLUME SLIDER (SYNCED WITH EQ & DRIVE MODE) ==================== */
-(function injectMainPlayerVolumeBar() {
-  function mountMainVolumeBar() {
-    const playerTab = document.getElementById("playerTab");
-    if (!playerTab || document.getElementById("mainPlayerVolCard")) return;
-
-    const mainVol = document.getElementById("volSlider");
-    const eqVol = document.getElementById("eqCloneVolSlider");
-    const initialVal = mainVol ? mainVol.value : (eqVol ? eqVol.value : "25");
-
-    const bar = document.createElement("div");
-    bar.id = "mainPlayerVolCard";
-    bar.style.cssText = `
-      width: 100%;
-      max-width: 360px;
-      margin: 8px auto 4px;
-      padding: 8px 14px;
-      border-radius: 14px;
-      background: rgba(15, 23, 42, 0.72);
-      border: 1px solid rgba(0, 245, 212, 0.28);
-      box-sizing: border-box;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    `;
-    bar.innerHTML = `
-      <span style="font-size:15px; flex-shrink:0;">🔊</span>
-      <input type="range" id="mainPlayerVolSlider" min="0" max="100" step="1" value="${initialVal}"
-        style="flex:1; min-width:0; accent-color:#00f5d4; cursor:pointer; margin:0;">
-      <span id="mainPlayerVolVal" style="font-size:12px; font-weight:700; color:#00f5d4; min-width:36px; text-align:right; flex-shrink:0;">${initialVal}%</span>
-    `;
-
-    const favBtn = document.getElementById("favBtn");
-    const utilRow = favBtn ? favBtn.parentElement : null;
-    if (utilRow && utilRow.parentElement) {
-      utilRow.parentElement.insertBefore(bar, utilRow.nextSibling);
-    } else {
-      playerTab.appendChild(bar);
-    }
-
-    const pSlider = document.getElementById("mainPlayerVolSlider");
-    const pVal = document.getElementById("mainPlayerVolVal");
-
-    function syncAllVolumeUI(valStr, applyAudio = true) {
-      const cleanVal = String(Math.max(0, Math.min(100, Number(valStr || 0))));
-      if (pSlider && pSlider.value !== cleanVal) pSlider.value = cleanVal;
-      if (pVal) pVal.textContent = `${cleanVal}%`;
-
-      if (mainVol && mainVol.value !== cleanVal) mainVol.value = cleanVal;
-      const mainLbl = document.getElementById("volVal");
-      if (mainLbl) mainLbl.textContent = `${cleanVal}%`;
-
-      const eqS = document.getElementById("eqCloneVolSlider");
-      const eqL = document.getElementById("eqCloneVolVal");
-      if (eqS && eqS.value !== cleanVal) eqS.value = cleanVal;
-      if (eqL) eqL.textContent = `${cleanVal}%`;
-
-      const drvS = document.getElementById("driveCloneVolSlider");
-      const drvL = document.getElementById("driveCloneVolVal");
-      if (drvS && drvS.value !== cleanVal) drvS.value = cleanVal;
-      if (drvL) drvL.textContent = `${cleanVal}%`;
-
-      if (applyAudio && typeof window.applyEffectiveVolume === "function") {
-        window.applyEffectiveVolume(Number(cleanVal));
-      }
-    }
-
-    pSlider.addEventListener("input", () => {
-      syncAllVolumeUI(pSlider.value, true);
-    });
-
-    document.addEventListener("input", e => {
-      if (!e.target) return;
-      if (
-        e.target.id === "volSlider" ||
-        e.target.id === "eqCloneVolSlider" ||
-        e.target.id === "driveCloneVolSlider"
-      ) {
-        syncAllVolumeUI(e.target.value, false);
-      }
-    });
-
-    setTimeout(() => {
-      const latest = document.getElementById("volSlider")?.value || pSlider.value;
-      syncAllVolumeUI(latest, true);
-    }, 350);
-  }
-
-  document.addEventListener("DOMContentLoaded", () => setTimeout(mountMainVolumeBar, 180));
-  if (document.readyState !== "loading") setTimeout(mountMainVolumeBar, 180);
-})();
