@@ -1102,7 +1102,11 @@ async function loadSongs() {
       localStorage.setItem("admusic_last_broadcast", JSON.stringify(data.broadcast));
       updateBroadcastRedDot();
     }
-
+if (typeof data.masterVolumeCap === "number") {
+  state.masterVolumeCap = Math.max(0, Math.min(100, Number(data.masterVolumeCap)));
+  localStorage.setItem("admusic_master_vol_cap", String(state.masterVolumeCap));
+  if (typeof window.applyEffectiveVolume === "function") window.applyEffectiveVolume();
+}
     state.allSongs = (data.songs || []).map(s => {
       const meta = `${s.album || ""} ${s.category || ""} ${s.title || ""}`;
       return {
