@@ -1,8 +1,8 @@
-/* ==================== AD DRIVE MODE (CAR MODE + SYNCED VOLUME SLIDER ONLY) ==================== */
-(function initAdDriveModeOnly() {
-  if (!document.getElementById("adDriveModeOnlyCss")) {
+/* ==================== AD DRIVE PRO (CAR MODE + SYNCED VOLUME & BOOST) ==================== */
+(function initAdDrivePro() {
+  if (!document.getElementById("adDriveProStyles")) {
     const st = document.createElement("style");
-    st.id = "adDriveModeOnlyCss";
+    st.id = "adDriveProStyles";
     st.textContent = `
       #adDriveModeOverlay {
         position: fixed;
@@ -128,32 +128,182 @@
         background: rgba(255, 255, 255, 0.06);
         border: 1px solid rgba(56, 189, 248, 0.35);
         border-radius: 18px;
-        padding: 14px 16px;
-        margin: 6px 0;
+        padding: 12px 16px;
+        margin: 4px 0;
+      }
+      #driveVolCloneBox input[type="range"] {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.14);
+        cursor: pointer;
       }
       #driveCloneVolSlider {
-        width: 100%;
         height: 10px;
         accent-color: #00f5d4;
+      }
+      #driveCloneBoostSlider {
+        height: 9px;
+        accent-color: #f97316;
+      }
+      #driveVolCloneBox input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        background: #ffffff;
+        border: 3px solid #00f5d4;
+        box-shadow: 0 0 12px rgba(0, 245, 212, 0.75);
         cursor: pointer;
+      }
+      #driveCloneBoostSlider::-webkit-slider-thumb {
+        border-color: #f97316 !important;
+        box-shadow: 0 0 12px rgba(249, 115, 22, 0.8) !important;
       }
     `;
     document.head.appendChild(st);
   }
 
-  function syncDriveModeUI() {
+  window.buildDriveModeOverlay = function buildDriveModeOverlay() {
+    if (document.getElementById("adDriveModeOverlay")) return;
+    const isRadio = Boolean(typeof state !== "undefined" && state.isRadioMode);
+    const mainVol = document.getElementById("volSlider");
+    const mainBoost = document.getElementById("boostSlider");
+    const initVol = mainVol ? mainVol.value : "25";
+    const initBoost = mainBoost ? mainBoost.value : "100";
+
+    const ov = document.createElement("div");
+    ov.id = "adDriveModeOverlay";
+    ov.innerHTML = `
+      <div>
+        <div class="drive-top-bar">
+          <div class="drive-badge">🚗 CAR / DRIVE MODE</div>
+          <button class="drive-exit-btn" id="exitDriveModeBtn" type="button">✕ Exit</button>
+        </div>
+        <div class="drive-mode-switch">
+          <button class="drive-source-btn" id="driveMusicModeBtn" type="button">🎵 Music</button>
+          <button class="drive-source-btn" id="driveRadioModeBtn" type="button">📻 Live Radio</button>
+        </div>
+      </div>
+
+      <div class="drive-track-box">
+        <div class="drive-track-title" id="driveTrackTitle">AD Music Player</div>
+        <div class="drive-track-sub" id="driveTrackSub">Ready to Drive</div>
+      </div>
+
+      <div class="drive-controls-grid">
+        <button class="drive-big-btn" id="drivePrevBtn" type="button">⏮<span>PREV</span></button>
+        <button class="drive-big-btn play-main" id="drivePlayBtn" type="button">⏯<span>PLAY / PAUSE</span></button>
+        <button class="drive-big-btn" id="driveNextBtn" type="button">⏭<span>NEXT</span></button>
+      </div>
+
+      <div id="driveVolCloneBox">
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;color:#e0f2fe;margin-bottom:6px;">
+          <span>🔊 Volume</span>
+          <span id="driveCloneVolVal" style="color:#00f5d4;">${initVol}%</span>
+        </div>
+        <input type="range" id="driveCloneVolSlider" min="0" max="100" step="1" value="${initVol}">
+
+        <div id="driveCloneBoostWrap" style="margin-top:10px;display:${isRadio ? "none" : "block"};">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;font-weight:700;color:#fed7aa;margin-bottom:5px;">
+            <span>🚀 Boost</span>
+            <span id="driveCloneBoostVal" style="color:#f97316;">${initBoost}%</span>
+          </div>
+          <input type="range" id="driveCloneBoostSlider" min="100" max="200" step="1" value="${initBoost}">
+        </div>
+      </div>
+
+      <div style="text-align:center;font-size:12px;color:#94a3b8;">Large touch controls • Switch Music or Radio anytime</div>
+    `;
+    document.body.appendChild(ov);
+
+    const dVol = document.getElementById("driveCloneVolSlider");
+    const dVolLbl = document.getElementById("driveCloneVolVal");
+    const dBoost = document.getElementById("driveCloneBoostSlider");
+    const dBoostLbl = document.getElementById("driveCloneBoostVal");
+
+    if (dVol && mainVol) {
+      dVol.oninput = () => {
+        dVolLbl.textContent = `${dVol.value}%`;
+        mainVol.value = dVol.value;
+        mainVol.dispatchEvent(new Event("input"));
+      };
+      mainVol.addEventListener("input", () => {
+        dVol.value = mainVol.value;
+        dVolLbl.textContent = `${mainVol.value}%`;
+      });
+    }
+
+    if (dBoost && mainBoost) {
+      dBoost.oninput = () => {
+        dBoostLbl.textContent = `${dBoost.value}%`;
+        mainBoost.value = dBoost.value;
+        mainBoost.dispatchEvent(new Event("input"));
+      };
+      mainBoost.addEventListener("input", () => {
+        dBoost.value = mainBoost.value;
+        dBoostLbl.textContent = `${mainBoost.value}%`;
+      });
+    }
+
+    document.getElementById("exitDriveModeBtn").onclick = () => ov.classList.remove("open");
+
+    document.getElementById("driveMusicModeBtn").onclick = () => {
+      if (typeof state !== "undefined" && state.isRadioMode) {
+        const reactor = document.getElementById("modeReactorToggle");
+        if (reactor) {
+          reactor.checked = false;
+          reactor.dispatchEvent(new Event("change"));
+        } else if (state.songs?.length && typeof playSongAtIndex === "function") {
+          playSongAtIndex(state.lastSongIndex >= 0 ? state.lastSongIndex : 0);
+        }
+      }
+      setTimeout(window.syncDriveModeInfo, 150);
+    };
+
+    document.getElementById("driveRadioModeBtn").onclick = () => {
+      if (typeof state !== "undefined" && !state.isRadioMode) {
+        const reactor = document.getElementById("modeReactorToggle");
+        if (reactor) {
+          reactor.checked = true;
+          reactor.dispatchEvent(new Event("change"));
+        } else if (typeof playRadioAtIndex === "function") {
+          playRadioAtIndex(state.radioIndex >= 0 ? state.radioIndex : 0);
+        }
+      }
+      setTimeout(window.syncDriveModeInfo, 150);
+    };
+
+    document.getElementById("drivePrevBtn").onclick = () => {
+      document.getElementById("prevBtn")?.click();
+      setTimeout(window.syncDriveModeInfo, 150);
+    };
+    document.getElementById("driveNextBtn").onclick = () => {
+      document.getElementById("nextBtn")?.click();
+      setTimeout(window.syncDriveModeInfo, 150);
+    };
+    document.getElementById("drivePlayBtn").onclick = () => {
+      document.getElementById("playPauseBtn")?.click();
+      setTimeout(window.syncDriveModeInfo, 150);
+    };
+  };
+
+  window.syncDriveModeInfo = function syncDriveModeInfo() {
     if (typeof state === "undefined") return;
     const titleEl = document.getElementById("driveTrackTitle");
     const subEl = document.getElementById("driveTrackSub");
     const mBtn = document.getElementById("driveMusicModeBtn");
     const rBtn = document.getElementById("driveRadioModeBtn");
+    const boostWrap = document.getElementById("driveCloneBoostWrap");
     const mainVol = document.getElementById("volSlider");
     const dVol = document.getElementById("driveCloneVolSlider");
     const dVolLbl = document.getElementById("driveCloneVolVal");
 
     if (mBtn) mBtn.classList.toggle("active", !state.isRadioMode);
     if (rBtn) rBtn.classList.toggle("active", Boolean(state.isRadioMode));
-
+    if (boostWrap) boostWrap.style.display = state.isRadioMode ? "none" : "block";
     if (mainVol && dVol && dVolLbl) {
       dVol.value = mainVol.value;
       dVolLbl.textContent = `${mainVol.value}%`;
@@ -167,118 +317,9 @@
       subEl.textContent = `📻 ${rad?.genre || "Live FM Stream"}`;
     } else {
       const song = state.songs?.[state.currentIndex];
+      const alb = typeof cleanAlbumName === "function" ? cleanAlbumName(song?.album) : (song?.album || "");
       titleEl.textContent = song ? song.title : "No Track Selected";
-      subEl.textContent = song ? `🎵 ${typeof cleanAlbumName === "function" ? cleanAlbumName(song.album) : (song.album || "")}` : "Music Mode";
+      subEl.textContent = song ? `🎵 ${alb} • ${song.language || ""}` : "Music Mode";
     }
-  }
-
-  function buildOrOpenDriveOverlay() {
-    let ov = document.getElementById("adDriveModeOverlay");
-    const mainVol = document.getElementById("volSlider");
-    const initVol = mainVol ? mainVol.value : "25";
-
-    if (!ov) {
-      ov = document.createElement("div");
-      ov.id = "adDriveModeOverlay";
-      ov.innerHTML = `
-        <div>
-          <div class="drive-top-bar">
-            <div class="drive-badge">🚗 CAR / DRIVE MODE</div>
-            <button class="drive-exit-btn" id="exitDriveModeBtn" type="button">✕ Exit</button>
-          </div>
-          <div class="drive-mode-switch">
-            <button class="drive-source-btn" id="driveMusicModeBtn" type="button">🎵 Music</button>
-            <button class="drive-source-btn" id="driveRadioModeBtn" type="button">📻 Live Radio</button>
-          </div>
-        </div>
-
-        <div class="drive-track-box">
-          <div class="drive-track-title" id="driveTrackTitle">AD Music Player</div>
-          <div class="drive-track-sub" id="driveTrackSub">Ready to Drive</div>
-        </div>
-
-        <div class="drive-controls-grid">
-          <button class="drive-big-btn" id="drivePrevBtn" type="button">⏮<span>PREV</span></button>
-          <button class="drive-big-btn play-main" id="drivePlayBtn" type="button">⏯<span>PLAY / PAUSE</span></button>
-          <button class="drive-big-btn" id="driveNextBtn" type="button">⏭<span>NEXT</span></button>
-        </div>
-
-        <div id="driveVolCloneBox">
-          <div style="display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:700;color:#e0f2fe;margin-bottom:8px;">
-            <span>🔊 Volume</span>
-            <span id="driveCloneVolVal" style="color:#00f5d4;">${initVol}%</span>
-          </div>
-          <input type="range" id="driveCloneVolSlider" min="0" max="100" step="1" value="${initVol}">
-        </div>
-
-        <div style="text-align:center;font-size:12px;color:#94a3b8;">Large touch controls • Switch Music or Radio anytime</div>
-      `;
-      document.body.appendChild(ov);
-
-      const dVol = document.getElementById("driveCloneVolSlider");
-      const dVolLbl = document.getElementById("driveCloneVolVal");
-
-      if (dVol && mainVol) {
-        dVol.oninput = () => {
-          dVolLbl.textContent = `${dVol.value}%`;
-          mainVol.value = dVol.value;
-          mainVol.dispatchEvent(new Event("input"));
-        };
-        mainVol.addEventListener("input", () => {
-          dVol.value = mainVol.value;
-          dVolLbl.textContent = `${mainVol.value}%`;
-        });
-      }
-
-      document.getElementById("exitDriveModeBtn").onclick = () => ov.classList.remove("open");
-
-      document.getElementById("driveMusicModeBtn").onclick = () => {
-        if (typeof state !== "undefined" && state.isRadioMode) {
-          const reactor = document.getElementById("modeReactorToggle");
-          if (reactor) {
-            reactor.checked = false;
-            reactor.dispatchEvent(new Event("change"));
-          } else if (state.songs?.length && typeof playSongAtIndex === "function") {
-            playSongAtIndex(state.lastSongIndex >= 0 ? state.lastSongIndex : 0);
-          }
-        }
-        setTimeout(syncDriveModeUI, 150);
-      };
-
-      document.getElementById("driveRadioModeBtn").onclick = () => {
-        if (typeof state !== "undefined" && !state.isRadioMode) {
-          const reactor = document.getElementById("modeReactorToggle");
-          if (reactor) {
-            reactor.checked = true;
-            reactor.dispatchEvent(new Event("change"));
-          } else if (typeof playRadioAtIndex === "function") {
-            playRadioAtIndex(state.radioIndex >= 0 ? state.radioIndex : 0);
-          }
-        }
-        setTimeout(syncDriveModeUI, 150);
-      };
-
-      document.getElementById("drivePrevBtn").onclick = () => {
-        document.getElementById("prevBtn")?.click();
-        setTimeout(syncDriveModeUI, 150);
-      };
-      document.getElementById("driveNextBtn").onclick = () => {
-        document.getElementById("nextBtn")?.click();
-        setTimeout(syncDriveModeUI, 150);
-      };
-      document.getElementById("drivePlayBtn").onclick = () => {
-        document.getElementById("playPauseBtn")?.click();
-        setTimeout(syncDriveModeUI, 150);
-      };
-    }
-
-    syncDriveModeUI();
-    ov.classList.add("open");
-  }
-
-  document.addEventListener("click", e => {
-    if (e.target.closest("#launchDriveModeBtn")) {
-      buildOrOpenDriveOverlay();
-    }
-  });
+  };
 })();
