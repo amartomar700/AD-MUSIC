@@ -677,10 +677,19 @@ function mountMainVolumeBar() {
 
 /* ==================== RADIO VS MUSIC PLAYER UI VISIBILITY ==================== */
 function syncPlayerModeControls(isRadio) {
+  const playerView = document.getElementById("playerTab");
+  if (playerView) playerView.classList.toggle("radio-active-mode", Boolean(isRadio));
+
   ["loopBtn", "shuffleBtn", "offlineBtn", "rew10Btn", "fwd10Btn", "ringtoneCutBtn"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = isRadio ? "none" : "";
   });
+
+  const inlineStatus = document.getElementById("radioInlineStatus");
+  if (inlineStatus) {
+    inlineStatus.classList.toggle("hidden", !isRadio);
+    if (!isRadio) inlineStatus.innerHTML = "";
+  }
 
   ["boostLine", "boostSlider", "eqCloneBoostWrap", "eqCloneBoostSlider", "driveCloneBoostWrap", "driveCloneBoostSlider"].forEach(id => {
     const el = document.getElementById(id);
@@ -702,6 +711,23 @@ function syncPlayerModeControls(isRadio) {
       favBtn.classList.toggle("active-state", Boolean(song && state.favorites.has(song.id)));
     }
   }
+}
+
+function setRadioStatusBadge(status, subText = "") {
+  const inlineEl = document.getElementById("radioInlineStatus");
+  const artistEl = document.getElementById("playerArtist");
+  let html = "";
+
+  if (status === "LIVE") {
+    html = `<span class="ad-status-dot ad-dot-live"></span><strong style="color:#4ade80;">LIVE FM</strong>`;
+  } else if (status === "CONNECTING") {
+    html = `<span class="ad-status-dot ad-dot-connecting"></span><strong style="color:#facc15;">CONNECTING</strong>`;
+  } else if (status === "OFFLINE") {
+    html = `<span class="ad-status-dot ad-dot-offline"></span><strong style="color:#f87171;">OFFLINE</strong>${subText ? " • " + escapeHtmlText(subText) : ""}`;
+  }
+
+  if (inlineEl) inlineEl.innerHTML = html;
+  if (artistEl) artistEl.innerHTML = html;
 }
 
 /* ==================== INDEXEDDB SLIDING-WINDOW OFFLINE CACHE ==================== */
