@@ -498,21 +498,40 @@ function showBroadcastModal() {
   const modal = document.createElement("div");
   modal.id = "broadcastModal";
   modal.style.cssText = `
-    position:fixed; inset:0; background:rgba(4,9,20,0.88); backdrop-filter:blur(10px);
-    z-index:10000; display:flex; align-items:center; justify-content:center; padding:16px;
+    position:fixed; inset:0; background:rgba(4,9,20,0.9); backdrop-filter:blur(10px);
+    z-index:10000; display:flex; align-items:center; justify-content:center; padding:14px;
+    overflow-y:auto; -webkit-overflow-scrolling:touch;
   `;
 
   modal.innerHTML = `
-    <div style="background:#0c1526; border:1px solid rgba(20,184,166,0.35); border-radius:18px; max-width:410px; width:100%; padding:20px; color:#f8fafc;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-        <h3 style="margin:0; font-size:17px; color:#14b8a6;">📢 Announcements & Messages</h3>
-        <button id="closeBcastTop" type="button" style="background:rgba(255,255,255,0.08); border:none; color:#cbd5e1; width:28px; height:28px; border-radius:50%; cursor:pointer;">✕</button>
+    <div id="broadcastModalCard" style="
+      background:#0c1526; border:1px solid rgba(20,184,166,0.4); border-radius:18px;
+      max-width:420px; width:100%; max-height:84vh; overflow-y:auto; -webkit-overflow-scrolling:touch;
+      padding:16px 18px 18px; color:#f8fafc; box-shadow:0 20px 50px rgba(0,0,0,0.75);
+      display:flex; flex-direction:column; gap:12px;
+    ">
+      <div style="
+        position:sticky; top:-16px; z-index:2; background:#0c1526;
+        padding:6px 0 10px; border-bottom:1px solid rgba(255,255,255,0.08);
+        display:flex; justify-content:space-between; align-items:center; gap:10px;
+      ">
+        <h3 style="margin:0; font-size:16px; color:#14b8a6;">📢 Announcements & Messages</h3>
+        <button id="closeBcastTop" type="button" style="
+          background:rgba(244,63,94,0.2); border:1px solid rgba(244,63,94,0.5);
+          color:#fecdd3; min-width:34px; height:34px; border-radius:10px;
+          cursor:pointer; font-size:15px; font-weight:700; flex-shrink:0;
+        ">✕</button>
       </div>
 
       ${b && b.message ? `
-        <div style="background:rgba(20,184,166,0.08); border:1px solid rgba(20,184,166,0.25); border-radius:12px; padding:14px; margin-bottom:16px;">
-          <div style="font-size:11px; color:#14b8a6; font-weight:600; margin-bottom:6px;">From AD Music Admin ${timeLabel ? "• " + timeLabel : ""}</div>
-          <div style="font-size:13.5px; color:#f1f5f9; line-height:1.6; white-space:pre-wrap;">${b.message}</div>
+        <div style="
+          background:rgba(20,184,166,0.08); border:1px solid rgba(20,184,166,0.25);
+          border-radius:12px; padding:12px 14px; overflow-wrap:anywhere; word-break:break-word;
+        ">
+          <div style="font-size:11px; color:#14b8a6; font-weight:600; margin-bottom:6px;">
+            From AD Music Admin ${timeLabel ? "• " + timeLabel : ""}
+          </div>
+          <div style="font-size:13px; color:#f1f5f9; line-height:1.6; white-space:pre-wrap;">${b.message}</div>
         </div>
       ` : `
         <div style="text-align:center; padding:24px 12px; color:#94a3b8; font-size:13px;">
@@ -521,138 +540,28 @@ function showBroadcastModal() {
       `}
 
       <button id="closeBcastBtn" type="button" style="
-        width:100%; padding:10px; border-radius:12px; border:none;
-        background:linear-gradient(135deg,#14b8a6,#0ea5e9); color:#04101e; font-weight:700; cursor:pointer;
-      ">Got It</button>
-    </div>
-  `;
-
-  document.body.appendChild(modal);
-  document.getElementById("closeBcastTop").onclick = () => modal.remove();
-  document.getElementById("closeBcastBtn").onclick = () => modal.remove();
-  modal.onclick = e => { if (e.target === modal) modal.remove(); };
-}
-
-function showAppInfoModal() {
-  const existing = document.getElementById("appInfoModal");
-  if (existing) existing.remove();
-
-  const modal = document.createElement("div");
-  modal.id = "appInfoModal";
-  modal.style.cssText = `
-    position:fixed; inset:0; background:rgba(4,9,20,0.9); backdrop-filter:blur(10px);
-    z-index:10000; display:flex; align-items:center; justify-content:center; padding:16px;
-  `;
-
-  modal.innerHTML = `
-    <div style="
-      background:#0c1526; border:1px solid rgba(20,184,166,0.35); border-radius:18px;
-      max-width:440px; width:100%; max-height:86vh; overflow-y:auto; padding:22px; color:#f8fafc;
-    ">
-      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:14px;">
-        <div style="display:flex; align-items:center; gap:10px;">
-          <img src="logo.png" onerror="this.style.display='none'" style="width:38px; height:38px; border-radius:10px;">
-          <div>
-            <h3 style="margin:0; font-size:18px; color:#14b8a6;">AD Music</h3>
-            <div style="font-size:11px; color:#94a3b8;">Version ${APP_VERSION} • Next-Gen Cloud & Offline Audio Player</div>
-          </div>
-        </div>
-        <button id="closeAppInfoTop" type="button" style="
-          background:rgba(255,255,255,0.08); border:none; color:#cbd5e1;
-          width:30px; height:30px; border-radius:50%; cursor:pointer; font-size:15px;
-        ">✕</button>
-      </div>
-
-      <div style="background:rgba(255,255,255,0.04); border-radius:12px; padding:12px; margin-bottom:14px; font-size:13px; line-height:1.75;">
-        <div><span style="color:#94a3b8;">Company:</span> <strong style="color:#f8fafc;">Maruthi Technologies</strong></div>
-        <div><span style="color:#94a3b8;">Founder & Developer:</span> <strong style="color:#14b8a6;">Amar Singh Tomar</strong></div>
-        <div><span style="color:#94a3b8;">Region:</span> India</div>
-        <div><span style="color:#94a3b8;">Copyright:</span> © 2026 AD Music • Maruthi Technologies. All Rights Reserved.</div>
-      </div>
-
-      <div style="margin-bottom:14px;">
-        <h4 style="margin:0 0 6px; font-size:13px; color:#a855f7; text-transform:uppercase; letter-spacing:0.5px;">App Technology & Features</h4>
-        <ul style="margin:0; padding-left:18px; font-size:12px; color:#cbd5e1; line-height:1.65;">
-          <li>High-speed encrypted cloud streaming with smart on-device offline caching</li>
-          <li>Zero-buffer sliding-window preloader for instant track transitions</li>
-          <li>10-Band Equalizer with 200% preamp boost & 360° audio visualizer</li>
-          <li>Multi-language smart curation & 36 live Indian FM radio stations</li>
-        </ul>
-      </div>
-
-      <div style="background:rgba(168,85,247,0.08); border:1px solid rgba(168,85,247,0.25); border-radius:12px; padding:12px; margin-bottom:16px;">
-        <h4 style="margin:0 0 6px; font-size:13px; color:#e9d5ff;">Privacy Policy & Terms of Use</h4>
-        <p style="margin:0 0 8px; font-size:11.5px; color:#cbd5e1; line-height:1.6;">
-          <strong>1. Account Security:</strong> AD Music sirf aapka Name, Email address aur ek anonymous Device ID account authentication aur single-device protection ke liye upyog karta hai.
-        </p>
-        <p style="margin:0 0 8px; font-size:11.5px; color:#cbd5e1; line-height:1.6;">
-          <strong>2. On-Device Offline Storage:</strong> Preloaded aur offline tracks sirf aapke device ke local browser storage mein safe rehte hain aur kisi third-party ko share nahi kiye jaate.
-        </p>
-        <p style="margin:0; font-size:11.5px; color:#cbd5e1; line-height:1.6;">
-          <strong>3. Usage Rights:</strong> Yeh application Maruthi Technologies dwara authorized personal streaming ke liye banaya gaya hai. Access code sharing ya unauthorized redistribution mana hai.
-        </p>
-      </div>
-
-      <button id="closeAppInfoBtn" type="button" style="
-        width:100%; padding:11px; border-radius:12px; border:none;
+        width:100%; padding:11px; border-radius:12px; border:none; flex-shrink:0;
         background:linear-gradient(135deg,#14b8a6,#0ea5e9); color:#04101e;
-        font-weight:700; font-size:13px; cursor:pointer;
+        font-weight:700; font-size:13.5px; cursor:pointer;
       ">Close</button>
     </div>
   `;
 
+  function closeBroadcastModal() {
+    window.removeEventListener("keydown", onKeyDown);
+    modal.remove();
+  }
+
+  function onKeyDown(e) {
+    if (e.key === "Escape") closeBroadcastModal();
+  }
+
   document.body.appendChild(modal);
-  document.getElementById("closeAppInfoTop").onclick = () => modal.remove();
-  document.getElementById("closeAppInfoBtn").onclick = () => modal.remove();
-  modal.onclick = e => { if (e.target === modal) modal.remove(); };
-}
-
-function injectAdminBroadcastBox() {
-  const adminSec = document.getElementById("adminSection");
-  if (!adminSec || document.getElementById("adminBroadcastBox")) return;
-
-  const box = document.createElement("div");
-  box.id = "adminBroadcastBox";
-  box.style.cssText = `
-    margin:10px 0; padding:12px; border-radius:12px;
-    background:rgba(20,184,166,0.08); border:1px solid rgba(20,184,166,0.28);
-  `;
-  box.innerHTML = `
-    <div style="font-size:12px; font-weight:700; color:#14b8a6; margin-bottom:6px;">📢 Broadcast Message to All Users</div>
-    <textarea id="adminBroadcastInput" rows="2" placeholder="Sabhi users ke liye message likhein (khaali chhod kar Send dabane se purana message hat jayega)..."
-      style="width:100%; box-sizing:border-box; padding:8px 10px; border-radius:8px; border:1px solid rgba(255,255,255,0.15);
-      background:#060d1a; color:#f8fafc; font-size:12px; margin-bottom:8px; resize:vertical;">${state.broadcast?.message || ""}</textarea>
-    <button id="sendBroadcastBtn" type="button" class="btn-primary full-w">Send Broadcast</button>
-  `;
-
-  const head = adminSec.querySelector(".admin-head");
-  if (head && head.nextSibling) adminSec.insertBefore(box, head.nextSibling);
-  else adminSec.prepend(box);
-
-  document.getElementById("sendBroadcastBtn").onclick = async () => {
-    const btn = document.getElementById("sendBroadcastBtn");
-    const msg = (document.getElementById("adminBroadcastInput").value || "").trim();
-    btn.disabled = true;
-    btn.textContent = "Sending...";
-    try {
-      const res = await fetch(GAS_WEBAPP_URL, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({
-          action: "sendBroadcast",
-          email: state.user.email,
-          message: msg
-        })
-      });
-      const data = await res.json();
-      showToast(data.message || "Broadcast updated!");
-      await loadSongs();
-    } catch (_) {
-      showToast("Broadcast send failed");
-    } finally {
-      btn.disabled = false;
-      btn.textContent = "Send Broadcast";
-    }
+  window.addEventListener("keydown", onKeyDown);
+  document.getElementById("closeBcastTop").onclick = closeBroadcastModal;
+  document.getElementById("closeBcastBtn").onclick = closeBroadcastModal;
+  modal.onclick = e => {
+    if (e.target === modal) closeBroadcastModal();
   };
 }
 
