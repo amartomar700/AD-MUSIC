@@ -2326,7 +2326,44 @@ function showToast(text) {
   clearTimeout(window._toastTimer);
   window._toastTimer = setTimeout(() => t.classList.add("hidden"), 2200);
 }
+/* ==================== PRIORITIZE DOWNLOADED TRACKS ON NEXT / START ==================== */
+(function prioritizeDownloadedOnNext() {
+  if (typeof playNextTrack !== "function") return;
+  const origNext = playNextTrack;
 
+  playNextTrack = function () {
+    if (state.isRadioMode || !Array.isArray(state.songs) || state.songs.length === 0) {
+      return origNext.apply(this, arguments);
+    }
+
+    if (state.shuffle) {
+      const offlineIndices = [];
+      state.songs.forEach((s, i) => {
+        if (i !== state.currentIndex && state.offlineIds && state.offlineIds.has(s.id)) {
+          offlineIndices.push(i);
+        }
+      });
+      if (offlineIndices.length > 0) {
+        const pick = offlineIndices[Math.floor(Math.random() * offlineIndices.length)];
+        return playSongAtIndex(pick);
+      }
+      return origNext.apply(this, arguments);
+    }
+
+    const len = state.songs.length;
+    const startIdx = state.currentIndex >= 0 ? state.currentIndex : -1;
+
+    for (let step = 1; step <= len; step++) {
+      const candIdx = (startIdx + step) % len;
+      const candSong = state.songs[candIdx];
+      if (candSong && state.offlineIds && state.offlineIds.has(candSong.id)) {
+        return playSongAtIndex(candIdx);
+      }
+    }
+
+    return origNext.apply(this, arguments);
+  };
+})();
 /* ==================== CENTERED 360° CYAN-PURPLE CIRCULAR VISUALIZER ==================== */
 let visCanvas, visCtx, visAnimId, visPhase = 0;
 
