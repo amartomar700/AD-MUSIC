@@ -2052,45 +2052,28 @@ function bindEvents() {
     document.getElementById("loopBtn").classList.toggle("active-state", state.loop);
   };
 
-  document.getElementById("favBtn").onclick = () => {
-    if (state.isRadioMode) {
-      const list = getVisibleRadios();
-      const rad = list[state.radioIndex];
-      if (rad) toggleFavoriteRadio(rad.id || rad.name);
-      return;
-    }
-    const s = state.songs[state.currentIndex];
-    if (s) toggleFavorite(s.id);
-  };
-
-  document.getElementById("offlineBtn").onclick = saveCurrentOffline;
-
-  document.getElementById("volToggleBtn").onclick = () => {
-    syncPlayerModeControls(state.isRadioMode);
-    document.getElementById("volumeDrawer").classList.toggle("hidden");
-  };
-
-  document.getElementById("volSlider").oninput = e => {
+ document.getElementById("volSlider").oninput = e => {
     const val = Number(e.target.value);
     document.getElementById("volVal").textContent = val + "%";
-    if (state.isRadioMode) {
+    if (typeof window.applyEffectiveVolume === "function") {
+      window.applyEffectiveVolume(val);
+    } else if (state.isRadioMode) {
       radioAudio.volume = val / 100;
-      return;
+    } else {
+      initAudioGraph();
+      gainNode.gain.value = val / 100;
     }
-    initAudioGraph();
-    const boost = Number(document.getElementById("boostSlider").value);
-    gainNode.gain.value = (val / 100) * (boost / 100);
   };
 
   document.getElementById("boostSlider").oninput = e => {
     if (state.isRadioMode) return;
-    initAudioGraph();
-    const boost = Number(e.target.value);
-    const vol = Number(document.getElementById("volSlider").value);
-    document.getElementById("boostVal").textContent = boost + "%";
-    gainNode.gain.value = (vol / 100) * (boost / 100);
+    const val = Number(document.getElementById("volSlider")?.value ?? 25);
+    if (typeof window.applyEffectiveVolume === "function") {
+      window.applyEffectiveVolume(val);
+    }
   };
 
+  const seekSlider = document.getElementById("seekSlider");
   const seekSlider = document.getElementById("seekSlider");
   seekSlider.oninput = () => {
     if (!state.isRadioMode && audio.duration) audio.currentTime = (seekSlider.value / 100) * audio.duration;
