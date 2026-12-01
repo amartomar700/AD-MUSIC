@@ -4638,3 +4638,94 @@ function startVisualizerLoop() {
   if (document.readyState !== "loading") setTimeout(bootFinalFixes, 220);
   setTimeout(bootFinalFixes, 600);
 })();
+/* ==================== MAIN PLAYER VISIBLE VOLUME SLIDER (SYNCED WITH EQ & DRIVE MODE) ==================== */
+(function injectMainPlayerVolumeBar() {
+  function mountMainVolumeBar() {
+    const playerTab = document.getElementById("playerTab");
+    if (!playerTab || document.getElementById("mainPlayerVolCard")) return;
+
+    const mainVol = document.getElementById("volSlider");
+    const eqVol = document.getElementById("eqCloneVolSlider");
+    const initialVal = mainVol ? mainVol.value : (eqVol ? eqVol.value : "25");
+
+    const bar = document.createElement("div");
+    bar.id = "mainPlayerVolCard";
+    bar.style.cssText = `
+      width: 100%;
+      max-width: 360px;
+      margin: 8px auto 4px;
+      padding: 8px 14px;
+      border-radius: 14px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(0, 245, 212, 0.28);
+      box-sizing: border-box;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    `;
+    bar.innerHTML = `
+      <span style="font-size:15px; flex-shrink:0;">🔊</span>
+      <input type="range" id="mainPlayerVolSlider" min="0" max="100" step="1" value="${initialVal}"
+        style="flex:1; min-width:0; accent-color:#00f5d4; cursor:pointer; margin:0;">
+      <span id="mainPlayerVolVal" style="font-size:12px; font-weight:700; color:#00f5d4; min-width:36px; text-align:right; flex-shrink:0;">${initialVal}%</span>
+    `;
+
+    const favBtn = document.getElementById("favBtn");
+    const utilRow = favBtn ? favBtn.parentElement : null;
+    if (utilRow && utilRow.parentElement) {
+      utilRow.parentElement.insertBefore(bar, utilRow.nextSibling);
+    } else {
+      playerTab.appendChild(bar);
+    }
+
+    const pSlider = document.getElementById("mainPlayerVolSlider");
+    const pVal = document.getElementById("mainPlayerVolVal");
+
+    function syncAllVolumeUI(valStr, applyAudio = true) {
+      const cleanVal = String(Math.max(0, Math.min(100, Number(valStr || 0))));
+      if (pSlider && pSlider.value !== cleanVal) pSlider.value = cleanVal;
+      if (pVal) pVal.textContent = `${cleanVal}%`;
+
+      if (mainVol && mainVol.value !== cleanVal) mainVol.value = cleanVal;
+      const mainLbl = document.getElementById("volVal");
+      if (mainLbl) mainLbl.textContent = `${cleanVal}%`;
+
+      const eqS = document.getElementById("eqCloneVolSlider");
+      const eqL = document.getElementById("eqCloneVolVal");
+      if (eqS && eqS.value !== cleanVal) eqS.value = cleanVal;
+      if (eqL) eqL.textContent = `${cleanVal}%`;
+
+      const drvS = document.getElementById("driveCloneVolSlider");
+      const drvL = document.getElementById("driveCloneVolVal");
+      if (drvS && drvS.value !== cleanVal) drvS.value = cleanVal;
+      if (drvL) drvL.textContent = `${cleanVal}%`;
+
+      if (applyAudio && typeof window.applyEffectiveVolume === "function") {
+        window.applyEffectiveVolume(Number(cleanVal));
+      }
+    }
+
+    pSlider.addEventListener("input", () => {
+      syncAllVolumeUI(pSlider.value, true);
+    });
+
+    document.addEventListener("input", e => {
+      if (!e.target) return;
+      if (
+        e.target.id === "volSlider" ||
+        e.target.id === "eqCloneVolSlider" ||
+        e.target.id === "driveCloneVolSlider"
+      ) {
+        syncAllVolumeUI(e.target.value, false);
+      }
+    });
+
+    setTimeout(() => {
+      const latest = document.getElementById("volSlider")?.value || pSlider.value;
+      syncAllVolumeUI(latest, true);
+    }, 350);
+  }
+
+  document.addEventListener("DOMContentLoaded", () => setTimeout(mountMainVolumeBar, 180));
+  if (document.readyState !== "loading") setTimeout(mountMainVolumeBar, 180);
+})();
