@@ -2074,7 +2074,6 @@ function bindEvents() {
   };
 
   const seekSlider = document.getElementById("seekSlider");
-  const seekSlider = document.getElementById("seekSlider");
   seekSlider.oninput = () => {
     if (!state.isRadioMode && audio.duration) audio.currentTime = (seekSlider.value / 100) * audio.duration;
   };
