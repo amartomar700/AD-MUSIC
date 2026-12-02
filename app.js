@@ -4124,7 +4124,11 @@ function switchTab(tabId) {
     v.style.display = isMatch ? "flex" : "none";
     if (isMatch) v.style.flexDirection = "column";
   });
-  if (tabId === "radioTab") renderRadioList();
+  if (tabId === "radioTab") {
+    const qInput = document.getElementById("radioSearchInput");
+    if (qInput && qInput.value) qInput.value = "";
+    renderRadioList();
+  }
   if (tabId === "tracksTab") renderLibrary();
 }
 
