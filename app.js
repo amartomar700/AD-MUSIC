@@ -4541,7 +4541,7 @@ function startVisualizerLoop() {
 
   document.addEventListener("DOMContentLoaded", bootNewFeatures);
   if (document.readyState !== "loading") bootNewFeatures();
-})();
+
 /* ==================== EQ TAB VOLUME & BOOST CLONE (CLEAN SIZE + BIG SPARK & FIRE FX) ==================== */
 (function initEqVolumeClone() {
   if (!document.getElementById("adEqVolFxStyles")) {
