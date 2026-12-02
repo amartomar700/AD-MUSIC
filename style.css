@@ -1198,21 +1198,30 @@ header nav button,
   padding-top: 0;
   margin-top: -2px;
 }
-/* Radio tab & list scroll fix */
+/* Radio tab & list clean scroll fix */
 #radioTab.active {
   display: flex !important;
   flex-direction: column !important;
-  max-height: calc(100dvh - 110px);
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  height: 100% !important;
   overflow: hidden !important;
+  padding: 10px 14px 16px !important;
+}
+
+#radioTab .search-wrap {
+  display: flex !important;
+  flex-shrink: 0 !important;
+  margin-bottom: 10px !important;
 }
 
 #radioListContainer {
+  display: block !important;
   flex: 1 1 auto !important;
   min-height: 0 !important;
-  max-height: 100% !important;
   overflow-y: auto !important;
   -webkit-overflow-scrolling: touch;
-  padding-bottom: 24px;
+  padding-bottom: 32px !important;
 }
 
 /* Mute --- [dot] LIVE FM / CONNECTING / OFFLINE --- Like */
