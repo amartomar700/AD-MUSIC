@@ -1265,3 +1265,17 @@ header nav button,
   0%, 100% { transform: scale(1); opacity: 1; }
   50% { transform: scale(1.35); opacity: 0.65; }
 }
+.player-view .utility-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-evenly !important;
+  flex-wrap: nowrap !important;
+  width: 100% !important;
+  max-width: 380px !important;
+  gap: 6px !important;
+}
+
+.player-view .utility-row .icon-btn {
+  margin: 0 !important;
+  flex: 0 0 auto !important;
+}
