@@ -3,12 +3,12 @@
  * Updates included:
  * 1. Always shows all 36 Radio Stations in Radio Tab (independent of Music language filter) + Liked Radio stations pinned to top.
  * 2. Radio Mode Clean Controls: Hides Boost (100-200%), Repeat, Shuffle, Download & -10s/+10s in Radio mode; keeps only single 0-100% Volume & Favorite (♥).
- * 3. True Music-Only 10-Band Equalizer & Acoustic FX: Lowshelf/Highshelf + Peaking filters, Acoustic mode EQ curves, and Master EQ toggle with real audible impact (Music only).
+ * 3. True Music-Only 10-Band Equalizer & Acoustic FX: Lowshelf/Highshelf + Peaking filters, Acoustic mode EQ curves, and Master EQ toggle with clean standard levels (Music only).
  * 4. Preserves all v6.0.0 features: Sliding-window offline cache, album Play/Download, Settings Bell + Red Dot, Info Modal, 360° Visualizer & Single-Device Auth.
  */
 
 const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbwSr-j8h-BR8mgzU2c-9K0yuLokz7qcTAV8uxsW3ih8XLOADPCamdIg6OxIt7sNsZqQ/exec";
-const APP_VERSION = "v7.1.1";
+const APP_VERSION = "v7.1.2";
 
 const LANGUAGES = ["All", "Hindi", "Marathi", "Punjabi", "English", "South", "Bengali"];
 const CATEGORIES = [
@@ -78,6 +78,7 @@ const DB_NAME = "admusic_offline_db";
 const DB_STORE = "audio_blobs";
 const MAX_OFFLINE_SONGS = 45;
 let autoCacheRunToken = 0;
+let recentAutoDjHistory = [];
 
 function getDeviceId() {
   let devId = localStorage.getItem("admusic_device_id");
@@ -109,6 +110,7 @@ const state = {
   isPlaying: false,
   shuffle: false,
   loop: false,
+  autoDjEnabled: localStorage.getItem("ad_music_autodj") === "1",
   favorites: new Set(JSON.parse(localStorage.getItem("admusic_favs") || "[]")),
   offlineIds: new Set(JSON.parse(localStorage.getItem("admusic_offline_ids") || "[]")),
   manualOfflineIds: new Set(JSON.parse(localStorage.getItem("admusic_manual_offline") || "[]")),
@@ -117,7 +119,12 @@ const state = {
   blobCache: new Map(),
   silenceCounter: 0,
   eqGains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-  acousticGains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  acousticGains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  bassDb: 0,
+  trebleDb: 0,
+  activeAcousticMode: "pure",
+  smartBeatBass: false,
+  crossfadeSec: 3
 };
 
 const audio = new Audio();
@@ -132,17 +139,17 @@ const EQ_FREQS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 const EQ_LABELS = ["31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
 const EQ_PRESETS = {
   normal: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-  dance: [8, 6, 3, 0, -2, 1, 4, 6, 7, 8],
+  dance: [7, 5, 3, 0, -2, 1, 4, 6, 7, 7],
   folk: [4, 3, 1, 2, 4, 3, 1, 3, 4, 3],
-  hiphop: [10, 8, 5, 2, -2, -1, 2, 4, 6, 6],
-  pop: [-2, 1, 4, 6, 4, 1, -1, 3, 5, 7]
+  hiphop: [8, 6, 4, 2, -2, -1, 2, 4, 5, 5],
+  pop: [-2, 1, 4, 5, 4, 1, -1, 3, 5, 6]
 };
 
 const ACOUSTIC_PRESETS = {
   pure: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   solid: [6, 5, 3, 1, 0, 0, 1, 2, 2, 1],
   around: [4, 3, 0, -3, -2, 1, 4, 5, 6, 5],
-  strong: [8, 6, 4, 2, 0, 2, 4, 5, 6, 5],
+  strong: [7, 6, 4, 2, 0, 2, 4, 5, 6, 5],
   steady: [3, 2, 1, 1, 0, 0, 1, 2, 2, 3],
   resonant: [5, 4, 2, 0, -3, 3, 5, 4, 3, 4],
   amiable: [2, 3, 3, 2, 1, 1, 2, 3, 2, 1],
@@ -575,7 +582,7 @@ function showAppInfoModal() {
         <ul style="margin:0; padding-left:18px; font-size:12px; color:#cbd5e1; line-height:1.65;">
           <li>High-speed encrypted cloud streaming with smart on-device offline caching</li>
           <li>Zero-buffer sliding-window preloader for instant track transitions</li>
-          <li>10-Band Equalizer with 200% preamp boost & 360° audio visualizer</li>
+          <li>10-Band Equalizer with preamp volume & 360° audio visualizer</li>
           <li>Multi-language smart curation & 36 live Indian FM radio stations</li>
         </ul>
       </div>
@@ -947,7 +954,7 @@ async function restoreLastPlayedTrack() {
   } catch (_) {}
 }
 
-/* ==================== CORE AUDIO, REAL MUSIC EQUALIZER & LIBRARY ==================== */
+/* ==================== CORE AUDIO, CLEAN MUSIC EQUALIZER & LIBRARY ==================== */
 function ensureVersionDisplay() {
   let verEl = document.getElementById("appVersionBadge");
   if (!verEl) {
@@ -967,11 +974,22 @@ function applyEffectiveEqToAudio() {
   if (!eqFilters.length) return;
   const eqOn = document.getElementById("eqMasterToggle")?.checked ?? true;
   const fxOn = document.getElementById("fxMasterToggle")?.checked ?? true;
+  const bassBoost = eqOn ? (state.bassDb || 0) : 0;
+  const trebleBoost = eqOn ? (state.trebleDb || 0) : 0;
 
   eqFilters.forEach((f, i) => {
     const baseGain = eqOn ? (state.eqGains[i] || 0) : 0;
     const acGain = fxOn ? (state.acousticGains[i] || 0) * 0.65 : 0;
-    const totalGain = Math.max(-15, Math.min(15, baseGain + acGain));
+
+    let knobExtra = 0;
+    if (i === 0) knobExtra = bassBoost;
+    else if (i === 1) knobExtra = bassBoost * 0.7;
+    else if (i === 2) knobExtra = bassBoost * 0.3;
+    else if (i === eqFilters.length - 3) knobExtra = trebleBoost * 0.3;
+    else if (i === eqFilters.length - 2) knobExtra = trebleBoost * 0.7;
+    else if (i === eqFilters.length - 1) knobExtra = trebleBoost;
+
+    const totalGain = Math.max(-12, Math.min(12, baseGain + acGain + knobExtra));
     if (audioCtx) {
       f.gain.setTargetAtTime(totalGain, audioCtx.currentTime, 0.015);
     } else {
@@ -1368,7 +1386,6 @@ function getVisibleRadios() {
   const base = state.radios.length ? state.radios : DEFAULT_RADIOS;
   const visible = base.filter(r => !state.hiddenRadios.has(r.id || r.name));
 
-  // Liked radio stations hamesha list mein sabse upar (top par) dikhenge
   const favFirst = [];
   const rest = [];
   visible.forEach(r => {
@@ -2173,7 +2190,9 @@ function bindEvents() {
       if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
       document.querySelectorAll(".ac-btn").forEach(b => b.classList.remove("active"));
       btn.classList.add("active");
-      state.acousticGains = [...(ACOUSTIC_PRESETS[btn.dataset.ac] || ACOUSTIC_PRESETS.pure)];
+      const mode = btn.dataset.ac || "pure";
+      state.activeAcousticMode = mode;
+      state.acousticGains = [...(ACOUSTIC_PRESETS[mode] || ACOUSTIC_PRESETS.pure)];
       applyEffectiveEqToAudio();
     };
   });
@@ -2468,11 +2487,9 @@ function startVisualizerLoop() {
 
   renderFrame();
 }
+
 /* ==================== NEON EQ SLIDER FILL + BASS & TREBLE ROTARY KNOBS ==================== */
 (function initNeonEqDashboard() {
-  state.bassDb = 0;
-  state.trebleDb = 0;
-
   function updateRangeFill(inp) {
     if (!inp) return;
     const min = Number(inp.min || 0);
@@ -2485,31 +2502,6 @@ function startVisualizerLoop() {
   function refreshAllEqSliderFills() {
     document.querySelectorAll("#eqBandsGrid input[type='range'], #tempoSlider, #compSlider").forEach(updateRangeFill);
   }
-
-  // Override applyEffectiveEqToAudio to include Bass (-10..+10 dB) & Treble (-10..+10 dB) knobs
-  const origApplyEq = applyEffectiveEqToAudio;
-  applyEffectiveEqToAudio = function () {
-    origApplyEq();
-    if (!eqFilters.length) return;
-    const eqOn = document.getElementById("eqMasterToggle")?.checked ?? true;
-    const bassBoost = eqOn ? (state.bassDb || 0) : 0;
-    const trebleBoost = eqOn ? (state.trebleDb || 0) : 0;
-
-    eqFilters.forEach((f, i) => {
-      let extra = 0;
-      if (i === 0) extra = bassBoost;
-      else if (i === 1) extra = bassBoost * 0.7;
-      else if (i === 2) extra = bassBoost * 0.3;
-      else if (i === eqFilters.length - 3) extra = trebleBoost * 0.3;
-      else if (i === eqFilters.length - 2) extra = trebleBoost * 0.7;
-      else if (i === eqFilters.length - 1) extra = trebleBoost;
-
-      const combined = Math.max(-18, Math.min(18, f.gain.value + extra));
-      if (audioCtx) f.gain.setTargetAtTime(combined, audioCtx.currentTime, 0.015);
-      else f.gain.value = combined;
-    });
-    refreshAllEqSliderFills();
-  };
 
   function polarToCartesian(cx, cy, r, angleDeg) {
     const rad = ((angleDeg - 90) * Math.PI) / 180;
@@ -2535,11 +2527,12 @@ function startVisualizerLoop() {
     let currentDb = 0;
     function renderKnob(db) {
       currentDb = Math.max(-10, Math.min(10, Math.round(db)));
-      const deg = (currentDb / 10) * 135; // -135 deg to +135 deg
+      const deg = (currentDb / 10) * 135;
       dot.style.transform = `translateX(-50%) rotate(${deg}deg)`;
       arc.setAttribute("d", describeArc(70, 70, 56, -135, deg));
       if (valEl) valEl.textContent = `${currentDb > 0 ? "+" : ""}${currentDb} dB`;
       onChangeDb(currentDb);
+      refreshAllEqSliderFills();
     }
 
     renderKnob(0);
@@ -2591,38 +2584,20 @@ function startVisualizerLoop() {
     });
   });
 })();
-/* ==================== REAL AUDIBLE 12 ACOUSTIC DSP ENGINE (SURROUND + REVERB + PUNCH) ==================== */
-(function upgradeAcousticEngine() {
-  const STRONG_ACOUSTIC = {
-    pure:     [0,   0,   0,   0,   0,   0,   0,   0,   0,   0],
-    solid:    [11,  9,   6,   2,  -1,  -1,   1,   2,   2,   1],
-    around:   [7,   5,   1,  -5,  -4,   2,   6,   8,   9,   8],
-    strong:   [12, 10,   6,   2,   0,   3,   6,   8,   9,   8],
-    steady:   [4,   3,   2,   2,   1,   1,   2,   3,   3,   4],
-    resonant: [8,   6,   2,  -3,  -4,   4,   7,   6,   5,   6],
-    amiable:  [3,   5,   5,   4,   3,   2,   3,   2,   0,  -2],
-    tall:     [-4, -2,   0,   2,   4,   6,   8,  10,  11,  12],
-    color:    [7,   5,  -2,   4,   6,   3,   5,   8,   7,   8],
-    crisp:    [-5, -3,  -1,   2,   4,   6,   9,  11,  12,  11],
-    bright:   [-4, -1,   1,   3,   5,   6,   8,  10,  12,  12],
-    express:  [9,   7,   3,   4,   5,   4,   6,   8,   7,   6]
-  };
 
-  Object.assign(ACOUSTIC_PRESETS, STRONG_ACOUSTIC);
-
+/* ==================== CLEAN ACOUSTIC SPATIAL DSP (SUBTLE ECHO & STEREO WIDTH) ==================== */
+(function initCleanAcousticSpatialFx() {
   let delayNode, feedbackGain, wetGain, splitter, merger, sideDelayL, sideDelayR, stereoWetGain;
   let dspWired = false;
-  state.activeAcousticMode = "pure";
 
   function ensureAcousticDspNodes() {
     if (dspWired || !audioCtx || !compressorNode || !gainNode) return;
     dspWired = true;
 
-    // 1. Hall / Room Echo (for Resonant, Express, Around)
     delayNode = audioCtx.createDelay(1.0);
     delayNode.delayTime.value = 0.085;
     feedbackGain = audioCtx.createGain();
-    feedbackGain.gain.value = 0.28;
+    feedbackGain.gain.value = 0.22;
     wetGain = audioCtx.createGain();
     wetGain.gain.value = 0;
 
@@ -2632,13 +2607,12 @@ function startVisualizerLoop() {
     delayNode.connect(wetGain);
     wetGain.connect(gainNode);
 
-    // 2. 3D Stereo Widener (Haas effect for Around & Color)
     splitter = audioCtx.createChannelSplitter(2);
     merger = audioCtx.createChannelMerger(2);
     sideDelayL = audioCtx.createDelay(0.1);
     sideDelayR = audioCtx.createDelay(0.1);
     sideDelayL.delayTime.value = 0.001;
-    sideDelayR.delayTime.value = 0.018;
+    sideDelayR.delayTime.value = 0.015;
     stereoWetGain = audioCtx.createGain();
     stereoWetGain.gain.value = 0;
 
@@ -2660,24 +2634,24 @@ function startVisualizerLoop() {
 
     let roomWet = 0;
     let roomTime = 0.085;
-    let roomFb = 0.25;
+    let roomFb = 0.2;
     let stereoWet = 0;
 
     if (mode === "around") {
-      stereoWet = 0.55;
-      roomWet = 0.18;
+      stereoWet = 0.35;
+      roomWet = 0.12;
       roomTime = 0.055;
     } else if (mode === "resonant") {
-      roomWet = 0.36;
-      roomTime = 0.115;
-      roomFb = 0.34;
-      stereoWet = 0.22;
+      roomWet = 0.24;
+      roomTime = 0.11;
+      roomFb = 0.26;
+      stereoWet = 0.15;
     } else if (mode === "express") {
-      roomWet = 0.22;
+      roomWet = 0.15;
       roomTime = 0.075;
-      stereoWet = 0.30;
+      stereoWet = 0.2;
     } else if (mode === "color") {
-      stereoWet = 0.35;
+      stereoWet = 0.22;
     }
 
     const now = audioCtx.currentTime;
@@ -2687,60 +2661,13 @@ function startVisualizerLoop() {
     stereoWetGain.gain.setTargetAtTime(stereoWet, now, 0.02);
   }
 
-  // Override EQ combiner so Acoustic gains apply at full strength (1.0x instead of 0.65x)
+  const origApply = applyEffectiveEqToAudio;
   applyEffectiveEqToAudio = function () {
-    if (!eqFilters.length) return;
-    const eqOn = document.getElementById("eqMasterToggle")?.checked ?? true;
-    const fxOn = document.getElementById("fxMasterToggle")?.checked ?? true;
-    const bassBoost = eqOn ? (state.bassDb || 0) : 0;
-    const trebleBoost = eqOn ? (state.trebleDb || 0) : 0;
-
-    eqFilters.forEach((f, i) => {
-      const baseGain = eqOn ? (state.eqGains[i] || 0) : 0;
-      const acGain = fxOn ? (state.acousticGains[i] || 0) : 0;
-
-      let knobExtra = 0;
-      if (i === 0) knobExtra = bassBoost;
-      else if (i === 1) knobExtra = bassBoost * 0.7;
-      else if (i === 2) knobExtra = bassBoost * 0.3;
-      else if (i === eqFilters.length - 3) knobExtra = trebleBoost * 0.3;
-      else if (i === eqFilters.length - 2) knobExtra = trebleBoost * 0.7;
-      else if (i === eqFilters.length - 1) knobExtra = trebleBoost;
-
-      const totalGain = Math.max(-18, Math.min(18, baseGain + acGain + knobExtra));
-      if (audioCtx) f.gain.setTargetAtTime(totalGain, audioCtx.currentTime, 0.015);
-      else f.gain.value = totalGain;
-    });
-
+    origApply();
     applyAcousticSpatialFx();
   };
-
-  document.addEventListener("DOMContentLoaded", () => {
-    document.querySelectorAll(".ac-btn").forEach(btn => {
-      btn.onclick = () => {
-        initAudioGraph();
-        if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
-        document.querySelectorAll(".ac-btn").forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        const mode = btn.dataset.ac || "pure";
-        state.activeAcousticMode = mode;
-        state.acousticGains = [...(STRONG_ACOUSTIC[mode] || STRONG_ACOUSTIC.pure)];
-        applyEffectiveEqToAudio();
-      };
-    });
-
-    const fxMaster = document.getElementById("fxMasterToggle");
-    if (fxMaster) {
-      fxMaster.onchange = () => {
-        initAudioGraph();
-        const fxOn = fxMaster.checked;
-        const compVal = Number(document.getElementById("compSlider")?.value || 4);
-        if (compressorNode) compressorNode.ratio.value = fxOn ? Math.max(1, compVal * 1.5) : 1;
-        applyEffectiveEqToAudio();
-      };
-    }
-  });
 })();
+
 /* ==================== NEON PURPLE SPARK BURST ON EQ BUTTON PRESS ==================== */
 (function initEqPurpleSparkEffect() {
   if (!document.getElementById("adEqSparkStyle")) {
@@ -2825,96 +2752,7 @@ function startVisualizerLoop() {
     triggerPurpleSpark(x, y, btn);
   });
 })();
-/* ==================== HIGH-IMPACT AUDIO BOOST PATCH (PRE-COMPRESSOR + 2X PUNCH) ==================== */
-(function boostEqAndAcousticImpact() {
-  let chainReordered = false;
 
-  function ensureHighImpactAudioChain() {
-    if (chainReordered || !audioCtx || !sourceNode || !eqFilters.length || !compressorNode || !gainNode) return;
-    chainReordered = true;
-
-    try {
-      sourceNode.disconnect();
-      eqFilters.forEach(f => f.disconnect());
-      compressorNode.disconnect();
-
-      // Naya Order: Source -> Compressor -> 10-Band EQ -> Gain -> Analyser
-      // Isse EQ aur Bass/Treble ka boost compressor se dabe bina seedha output par punch dega!
-      sourceNode.connect(compressorNode);
-      let prev = compressorNode;
-      eqFilters.forEach(f => {
-        prev.connect(f);
-        prev = f;
-      });
-      prev.connect(gainNode);
-    } catch (_) {}
-  }
-
-  // High-Impact EQ Presets (2x deeper bass & sharper highs)
-  Object.assign(EQ_PRESETS, {
-    normal: [0,   0,  0,  0,  0,  0,  0,  0,  0,  0],
-    dance:  [14, 11,  6,  1, -4,  2,  7, 11, 13, 14],
-    folk:   [8,   6,  2,  4,  7,  5,  2,  5,  7,  6],
-    hiphop: [16, 13,  8,  3, -4, -2,  4,  7, 10, 11],
-    pop:    [-3,  2,  7, 10,  7,  2, -2,  6,  9, 12]
-  });
-
-  // High-Impact 12 Acoustic Modes
-  const TURBO_ACOUSTIC = {
-    pure:     [0,   0,   0,   0,   0,   0,   0,   0,   0,   0],
-    solid:    [15, 12,   8,   3,  -2,  -2,   2,   3,   3,   2],
-    around:   [10,  7,   2,  -7,  -6,   3,   9,  12,  14,  13],
-    strong:   [16, 14,   9,   3,   0,   4,   9,  12,  14,  13],
-    steady:   [6,   5,   3,   3,   2,   2,   3,   5,   5,   6],
-    resonant: [12,  9,   3,  -4,  -5,   6,  10,   9,   8,   9],
-    amiable:  [5,   7,   7,   6,   4,   3,   4,   3,  -1,  -3],
-    tall:     [-5, -3,   0,   3,   6,   9,  12,  15,  16,  17],
-    color:    [10,  7,  -3,   6,   9,   5,   8,  12,  11,  12],
-    crisp:    [-6, -4,  -1,   3,   6,   9,  13,  16,  17,  16],
-    bright:   [-5, -2,   2,   5,   7,   9,  12,  15,  17,  17],
-    express:  [13, 10,   5,   6,   8,   6,   9,  12,  11,  10]
-  };
-  Object.assign(ACOUSTIC_PRESETS, TURBO_ACOUSTIC);
-
-  const prevApply = applyEffectiveEqToAudio;
-  applyEffectiveEqToAudio = function () {
-    ensureHighImpactAudioChain();
-    if (!eqFilters.length) return;
-
-    const eqOn = document.getElementById("eqMasterToggle")?.checked ?? true;
-    const fxOn = document.getElementById("fxMasterToggle")?.checked ?? true;
-    const bassBoost = eqOn ? (state.bassDb || 0) * 1.4 : 0;
-    const trebleBoost = eqOn ? (state.trebleDb || 0) * 1.4 : 0;
-
-    eqFilters.forEach((f, i) => {
-      const baseGain = eqOn ? (state.eqGains[i] || 0) : 0;
-      const acGain = fxOn ? (state.acousticGains[i] || 0) : 0;
-
-      let knobExtra = 0;
-      if (i === 0) knobExtra = bassBoost;
-      else if (i === 1) knobExtra = bassBoost * 0.8;
-      else if (i === 2) knobExtra = bassBoost * 0.4;
-      else if (i === eqFilters.length - 3) knobExtra = trebleBoost * 0.4;
-      else if (i === eqFilters.length - 2) knobExtra = trebleBoost * 0.8;
-      else if (i === eqFilters.length - 1) knobExtra = trebleBoost;
-
-      const totalGain = Math.max(-24, Math.min(24, baseGain + acGain + knobExtra));
-      if (audioCtx) f.gain.setTargetAtTime(totalGain, audioCtx.currentTime, 0.015);
-      else f.gain.value = totalGain;
-    });
-
-    // Re-apply spatial effects if active
-    if (typeof prevApply === "function") {
-      // Trigger spatial FX update without overwriting our ±24 dB gains
-      const mode = fxOn ? (state.activeAcousticMode || "pure") : "pure";
-      if (mode !== "pure") {
-        document.querySelectorAll(".ac-btn").forEach(b => {
-          if (b.dataset.ac === mode) b.classList.add("active");
-        });
-      }
-    }
-  };
-})();
 /* ==================== NEON SPARK & SMOKE TRAIL ON EQ SLIDERS & ROTARY KNOBS ==================== */
 (function initEqSliderAndKnobSmokeSparks() {
   if (!document.getElementById("adEqSmokeSparkStyle")) {
@@ -2979,7 +2817,6 @@ function startVisualizerLoop() {
     const spOuter = isCyan ? "#0284c7" : "#9333ea";
     const smCore = isCyan ? "rgba(56, 189, 248, 0.55)" : "rgba(192, 132, 252, 0.55)";
 
-    // 1. Soft Neon Smoke Puff
     const smoke = document.createElement("span");
     smoke.className = "ad-trail-smoke";
     smoke.style.left = `${x}px`;
@@ -2989,7 +2826,6 @@ function startVisualizerLoop() {
     document.body.appendChild(smoke);
     setTimeout(() => smoke.remove(), 760);
 
-    // 2. Glowing Sparks
     const count = burst ? 10 : 4;
     for (let i = 0; i < count; i++) {
       const spark = document.createElement("span");
@@ -3007,7 +2843,6 @@ function startVisualizerLoop() {
     }
   }
 
-  // Vertical 10-band sliders & Horizontal Tempo/Comp sliders
   document.addEventListener("pointerdown", e => {
     const slider = e.target.closest("#eqBandsGrid input[type='range'], #tempoSlider, #compSlider");
     if (slider) {
@@ -3035,14 +2870,13 @@ function startVisualizerLoop() {
     }
   });
 })();
-/* ==================== SMART BEAT-TRIGGERED EXTRA BASS (DYNAMIC SUB-BASS BOOSTER) ==================== */
-(function initSmartBeatExtraBass() {
-  state.smartBeatBass = false;
+
+/* ==================== GENTLE BEAT-TRIGGERED SUB-BASS (CAPPED & SAFE) ==================== */
+(function initGentleBeatSubBass() {
   let subBassFilter = null;
   let beatMonitorStarted = false;
   let freqData = null;
 
-  // 1. Sound Effect card me automatically "Beat Extra Bass" switch add karein
   function injectBeatBassToggle() {
     const compSlider = document.getElementById("compSlider");
     if (!compSlider || document.getElementById("beatBassRow")) return;
@@ -3056,8 +2890,8 @@ function startVisualizerLoop() {
       <div style="display:flex;align-items:center;gap:8px;">
         <span style="font-size:15px;">🔥</span>
         <div>
-          <div style="font-size:13px;font-weight:600;color:#f3e8ff;">Beat Extra Bass</div>
-          <div id="beatBassMeterText" style="font-size:10.5px;color:#c084fc;">Auto-boosts sub-bass on beats</div>
+          <div style="font-size:13px;font-weight:600;color:#f3e8ff;">Beat Sub-Bass</div>
+          <div id="beatBassMeterText" style="font-size:10.5px;color:#c084fc;">Gentle sub-bass on beats</div>
         </div>
       </div>
       <label class="switch" style="transform:scale(0.9);">
@@ -3077,12 +2911,11 @@ function startVisualizerLoop() {
       if (!state.smartBeatBass && subBassFilter && audioCtx) {
         subBassFilter.gain.setTargetAtTime(0, audioCtx.currentTime, 0.03);
         const meter = document.getElementById("beatBassMeterText");
-        if (meter) meter.textContent = "Auto-boosts sub-bass on beats";
+        if (meter) meter.textContent = "Gentle sub-bass on beats";
       }
     };
   }
 
-  // 2. Dedicated 55Hz Sub-Bass Lowshelf Node wire karein
   function ensureSubBassNode() {
     if (subBassFilter || !audioCtx || !gainNode || !analyserNode) return;
     try {
@@ -3097,7 +2930,6 @@ function startVisualizerLoop() {
     } catch (_) {}
   }
 
-  // 3. Real-Time Bass Beat Detector Loop
   function startBeatBassLoop() {
     if (beatMonitorStarted) return;
     beatMonitorStarted = true;
@@ -3119,23 +2951,21 @@ function startVisualizerLoop() {
       }
       analyserNode.getByteFrequencyData(freqData);
 
-      // Low sub-bass bins (approx 30Hz - 120Hz) ki energy check karein
       let bassSum = 0;
       const bins = Math.min(8, freqData.length);
       for (let i = 1; i < bins; i++) bassSum += freqData[i];
-      const bassAvg = bassSum / (bins - 1); // 0 to 255
+      const bassAvg = bassSum / (bins - 1);
 
-      // Threshold cross hote hi dynamic extra sub-bass punch dein
       let extraDb = 0;
-      if (bassAvg > 145) {
-        extraDb = Math.min(13, ((bassAvg - 145) / 95) * 13);
+      if (bassAvg > 160) {
+        extraDb = Math.min(5, ((bassAvg - 160) / 95) * 5);
       }
 
-      subBassFilter.gain.setTargetAtTime(extraDb, audioCtx.currentTime, 0.012);
+      subBassFilter.gain.setTargetAtTime(extraDb, audioCtx.currentTime, 0.02);
 
       const meter = document.getElementById("beatBassMeterText");
       if (meter) {
-        meter.textContent = extraDb > 1.5
+        meter.textContent = extraDb > 0.8
           ? `⚡ Bass Hit: +${extraDb.toFixed(1)} dB`
           : "Listening for bass beats...";
       }
@@ -3146,6 +2976,7 @@ function startVisualizerLoop() {
   document.addEventListener("DOMContentLoaded", injectBeatBassToggle);
   if (document.readyState !== "loading") injectBeatBassToggle();
 })();
+
 /* ==================== AD MUSIC PRO MODULE (EQ TAB EXTRAS + CAR/DRIVE MODE WITH RADIO SWITCH) ==================== */
 (function initAdMusicEqExtras() {
   const PRO_STORAGE_KEY = "ad_music_pro_audio_v1";
@@ -3204,7 +3035,6 @@ function startVisualizerLoop() {
         box-shadow: 0 0 14px rgba(168, 85, 247, 0.65);
       }
 
-      /* Fullscreen Car / Drive Mode Overlay */
       #adDriveModeOverlay {
         position: fixed;
         inset: 0;
@@ -3328,11 +3158,10 @@ function startVisualizerLoop() {
     document.head.appendChild(st);
   }
 
-  /* 1. Auto-Save EQ & Sound Settings */
   function saveProAudioSettings() {
     try {
       const payload = {
-        eqGains: state.eqGains || [0,0,0,0,0,0,0,0,0,0],
+        eqGains: state.eqGains || [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         bassDb: state.bassDb || 0,
         trebleDb: state.trebleDb || 0,
         activeAcousticMode: state.activeAcousticMode || "pure",
@@ -3425,9 +3254,6 @@ function startVisualizerLoop() {
     if (e.target.closest("#bassKnobUnit, #trebleKnobUnit")) setTimeout(saveProAudioSettings, 60);
   });
 
-  /* 2. Smooth Crossfade */
-  state.crossfadeSec = 3;
-
   function setupSmoothCrossfade() {
     if (typeof audio === "undefined") return;
     audio.addEventListener("timeupdate", () => {
@@ -3458,7 +3284,6 @@ function startVisualizerLoop() {
     });
   }
 
-  /* 3. Sleep Timer */
   let sleepInterval = null;
   let sleepEndTime = 0;
 
@@ -3493,7 +3318,6 @@ function startVisualizerLoop() {
     }, 1000);
   }
 
-  /* 4. Car / Drive Mode Overlay (With Music & Radio Toggle Buttons) */
   function buildDriveModeOverlay() {
     if (document.getElementById("adDriveModeOverlay")) return;
     const ov = document.createElement("div");
@@ -3589,7 +3413,6 @@ function startVisualizerLoop() {
     }
   }
 
-  /* 5. Inject Sleep Timer, Smooth Crossfade & Car Mode Inside EQ Tab */
   function injectProCardInEq() {
     const oldCard = document.getElementById("adProToolsCard");
     if (oldCard) oldCard.remove();
@@ -3654,7 +3477,6 @@ function startVisualizerLoop() {
     };
   }
 
-  /* 6. Lock Screen Controls & Beat Ring Glow */
   function updateLockScreenMetadata() {
     if (!("mediaSession" in navigator)) return;
     try {
@@ -3734,6 +3556,7 @@ function startVisualizerLoop() {
   document.addEventListener("DOMContentLoaded", bootEqExtras);
   if (document.readyState !== "loading") bootEqExtras();
 })();
+
 /* ==================== CAR / DRIVE MODE WAKE-WORD ("AD") VOICE ASSISTANT ==================== */
 (function initDriveVoiceControl() {
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -3745,7 +3568,6 @@ function startVisualizerLoop() {
   let commandExecuted = false;
   let savedVolumeBeforeCommand = null;
 
-  // Wake-word variations that speech recognition hears when user says "AD"
   const WAKE_REGEX = /\b(ad|a\s*d|adi|ed|ady|hey\s*ad|ok\s*ad|hello\s*ad)\b/i;
 
   const PHONETIC_FIXES = {
@@ -3814,15 +3636,14 @@ function startVisualizerLoop() {
     return 1 - dp[m][n] / Math.max(m, n);
   }
 
-  // Pleasant wake chime using Web Audio API
   function playWakeChime() {
     try {
       const ctx = (typeof audioCtx !== "undefined" && audioCtx) ? audioCtx : new (window.AudioContext || window.webkitAudioContext)();
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = "sine";
-      osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
-      osc.frequency.setValueAtTime(880, ctx.currentTime + 0.09); // A5
+      osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+      osc.frequency.setValueAtTime(880, ctx.currentTime + 0.09);
       g.gain.setValueAtTime(0.18, ctx.currentTime);
       g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.24);
       osc.connect(g);
@@ -3882,7 +3703,6 @@ function startVisualizerLoop() {
   }
 
   function setVoiceUI(msg, mode = "off") {
-    // mode: "off" | "standby" | "awake"
     const statusEl = document.getElementById("driveVoiceStatus");
     const btnEl = document.getElementById("driveVoiceBtn");
     if (statusEl) statusEl.textContent = msg;
@@ -4087,7 +3907,6 @@ function startVisualizerLoop() {
   }
 
   function processSpeechAlternatives(alternatives, isFinal) {
-    // Check if any alternative contains the wake word "AD"
     let wakeDetected = false;
     const strippedCommands = [];
 
@@ -4099,21 +3918,17 @@ function startVisualizerLoop() {
       }
     });
 
-    // Case 1: User is in Standby and says "AD" (or "AD play Genda Phool")
     if (!isAwakeForCommand) {
       if (wakeDetected) {
         enterAwakeState();
         if (strippedCommands.length) {
-          // User spoke "AD + command" in one breath!
           executeCommandAfterWake(strippedCommands, isFinal);
         }
       }
       return;
     }
 
-    // Case 2: Already Awake after hearing "AD", now listening to command
     const cmdsToUse = strippedCommands.length ? strippedCommands : alternatives;
-    // Ignore bare "AD" repetition while already awake
     if (cmdsToUse.every(c => WAKE_REGEX.test(c) && c.trim().length <= 4)) return;
 
     executeCommandAfterWake(cmdsToUse, isFinal);
@@ -4131,7 +3946,6 @@ function startVisualizerLoop() {
       return;
     }
 
-    // Unlock SpeechSynthesis on user tap
     if ("speechSynthesis" in window) {
       try {
         const u = new SpeechSynthesisUtterance("");
@@ -4219,7 +4033,9 @@ function startVisualizerLoop() {
     }
   });
 })();
-  /* -------------------- 1. AUTO-DJ / MOOD-MATCHED SMART QUEUE -------------------- */
+
+/* ==================== AUTO-DJ SMART QUEUE & RINGTONE CUTTER ==================== */
+(function initAutoDjAndRingtoneCutter() {
   function pickSmartNextSong() {
     if (!Array.isArray(state.songs) || state.songs.length <= 1) return -1;
     const current = state.songs[state.currentIndex];
@@ -4249,7 +4065,7 @@ function startVisualizerLoop() {
       if (curAlb && sAlb === curAlb) score += 1;
       if (recentAutoDjHistory.includes(s.id)) score -= 12;
 
-      score += Math.random() * 2.5; // Slight variety among top matches
+      score += Math.random() * 2.5;
 
       if (score > bestScore) {
         bestScore = score;
@@ -4264,7 +4080,6 @@ function startVisualizerLoop() {
       : (state.currentIndex + 1) % state.songs.length;
   }
 
-  // Override playNextTrack so Auto-DJ picks mood-matched song when active
   if (typeof playNextTrack === "function") {
     const origPlayNext = playNextTrack;
     playNextTrack = function () {
@@ -4314,7 +4129,6 @@ function startVisualizerLoop() {
     };
   }
 
-  /* -------------------- 2. CUSTOM RINGTONE / CLIP CUTTER (15s - 30s) -------------------- */
   function audioBufferToWavBlob(audioBuffer) {
     const numChannels = audioBuffer.numberOfChannels;
     const sampleRate = audioBuffer.sampleRate;
@@ -4331,7 +4145,7 @@ function startVisualizerLoop() {
     writeStr(8, "WAVE");
     writeStr(12, "fmt ");
     view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true); // PCM
+    view.setUint16(20, 1, true);
     view.setUint16(22, numChannels, true);
     view.setUint32(24, sampleRate, true);
     view.setUint32(28, sampleRate * numChannels * 2, true);
@@ -4346,7 +4160,7 @@ function startVisualizerLoop() {
 
     for (let i = 0; i < audioBuffer.length; i++) {
       for (let c = 0; c < numChannels; c++) {
-        let sample = Math.max(-1, Math.min(1, channels[c][i]));
+        const sample = Math.max(-1, Math.min(1, channels[c][i]));
         view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7FFF, true);
         offset += 2;
       }
@@ -4475,7 +4289,6 @@ function startVisualizerLoop() {
           const srcData = decoded.getChannelData(ch);
           const dstData = trimmed.getChannelData(ch);
           for (let i = 0; i < frameCount; i++) {
-            // Smooth 0.15s fade-in & fade-out on ringtone edges
             let gain = 1;
             const fadeSamples = Math.floor(sr * 0.15);
             if (i < fadeSamples) gain = i / fadeSamples;
@@ -4525,7 +4338,6 @@ function startVisualizerLoop() {
     offlineBtn.parentElement.insertBefore(btn, offlineBtn.nextSibling);
     btn.onclick = openRingtoneCutterModal;
 
-    // Hide in Radio mode just like offlineBtn
     const origSync = syncPlayerModeControls;
     syncPlayerModeControls = function (isRadio) {
       origSync(isRadio);
@@ -4541,14 +4353,14 @@ function startVisualizerLoop() {
 
   document.addEventListener("DOMContentLoaded", bootNewFeatures);
   if (document.readyState !== "loading") bootNewFeatures();
+})();
 
-/* ==================== EQ TAB VOLUME & BOOST CLONE (CLEAN SIZE + BIG SPARK & FIRE FX) ==================== */
+/* ==================== EQ TAB VOLUME & BOOST CLONE (CLEAN SIZE + SPARK & FIRE FX) ==================== */
 (function initEqVolumeClone() {
   if (!document.getElementById("adEqVolFxStyles")) {
     const st = document.createElement("style");
     st.id = "adEqVolFxStyles";
     st.textContent = `
-      /* 0-100% Large Cyan-Purple Spark Particle */
       .ad-vol-spark {
         position: fixed;
         width: 7px;
@@ -4564,8 +4376,6 @@ function startVisualizerLoop() {
         0%   { opacity: 1; transform: translate(-50%, -50%) scale(1.35); }
         100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.1); }
       }
-
-      /* 100-200% Large Rising Fire Flame Particle */
       .ad-vol-fire {
         position: fixed;
         width: 14px;
@@ -4660,7 +4470,7 @@ function startVisualizerLoop() {
 
       <div id="eqCloneBoostWrap" style="margin-top:14px;display:${state.isRadioMode ? "none" : "block"};">
         <div class="ad-pro-title">
-          <span>🚀 Preamp Boost</span>
+          <span>🚀 Preamp Trim</span>
           <span id="eqCloneBoostVal" style="font-size:12px;color:#f97316;">${mainBoost ? mainBoost.value : 100}%</span>
         </div>
         <input type="range" id="eqCloneBoostSlider" min="100" max="200" step="1" value="${mainBoost ? mainBoost.value : 100}" style="width:100%;accent-color:#f97316;cursor:pointer;">
@@ -4676,7 +4486,6 @@ function startVisualizerLoop() {
     const cloneBoost = document.getElementById("eqCloneBoostSlider");
     const cloneBoostLbl = document.getElementById("eqCloneBoostVal");
 
-    // 1. 0-100% Volume -> Sync + Large Spark Above Finger (No Floating Percentage Badge)
     cloneVol.oninput = () => {
       cloneVolLbl.textContent = `${cloneVol.value}%`;
       mainVol.value = cloneVol.value;
@@ -4686,7 +4495,6 @@ function startVisualizerLoop() {
       spawnSparkAboveFinger(pos.x, pos.y);
     };
 
-    // 2. 100-200% Boost -> Sync + Large Fire Above Finger (No Floating Percentage Badge)
     if (cloneBoost && mainBoost) {
       cloneBoost.oninput = () => {
         cloneBoostLbl.textContent = `${cloneBoost.value}%`;
@@ -4698,7 +4506,6 @@ function startVisualizerLoop() {
       };
     }
 
-    // 3. Main Player -> EQ Clone Sync
     mainVol.addEventListener("input", () => {
       cloneVol.value = mainVol.value;
       cloneVolLbl.textContent = `${mainVol.value}%`;
@@ -4724,6 +4531,7 @@ function startVisualizerLoop() {
   document.addEventListener("DOMContentLoaded", () => setTimeout(injectVolumeCloneInEq, 150));
   if (document.readyState !== "loading") setTimeout(injectVolumeCloneInEq, 150);
 })();
+
 /* ==================== TAP-TO-DANCE BEAT-REACTIVE NEON DANCER (CIRCLE ONLY) ==================== */
 (function initTapDancingMan() {
   if (!document.getElementById("adDancingManStyles")) {
@@ -4817,7 +4625,6 @@ function startVisualizerLoop() {
         </defs>
 
         <g id="dancerBodyGroup" filter="url(#neonManGlow)" stroke="url(#neonManGrad)" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round" fill="none">
-          <!-- Head + Headphones -->
           <g id="dancerHead">
             <circle cx="60" cy="26" r="10.5" fill="rgba(0,245,212,0.18)"/>
             <path d="M 48 25 A 12 12 0 0 1 72 25" stroke="#f0abfc" stroke-width="3.2"/>
@@ -4825,26 +4632,16 @@ function startVisualizerLoop() {
             <circle cx="72" cy="26" r="3" fill="#00f5d4" stroke="none"/>
           </g>
 
-          <!-- Torso -->
           <path id="dancerTorso" d="M 60 38 L 60 66" stroke-width="6"/>
-
-          <!-- Left Arm (Elbow + Hand) -->
           <polyline id="dancerLeftArm" points="60,44 43,36 33,22"/>
-
-          <!-- Right Arm (Elbow + Hand) -->
           <polyline id="dancerRightArm" points="60,44 77,52 89,40"/>
-
-          <!-- Left Leg (Knee + Foot) -->
           <polyline id="dancerLeftLeg" points="60,66 47,84 41,102"/>
-
-          <!-- Right Leg (Knee + Foot) -->
           <polyline id="dancerRightLeg" points="60,66 74,83 81,101"/>
         </g>
       </svg>
     `;
     parent.appendChild(overlay);
 
-    // Sirf circle ke andar tap karne par hi toggle ho
     function handleCircleTap(e) {
       e.stopPropagation();
       dancerActive = !dancerActive;
@@ -4888,7 +4685,7 @@ function startVisualizerLoop() {
         analyserNode.getByteFrequencyData(dancerFreqData);
         let low = 0;
         for (let i = 1; i < 7; i++) low += dancerFreqData[i] || 0;
-        beatPower = Math.max(0, (low / 6 - 95) / 145); // 0 to 1+
+        beatPower = Math.max(0, (low / 6 - 95) / 145);
       } else if (isPlayingNow) {
         beatPower = 0.45 + Math.sin(dancePhase * 1.6) * 0.35;
       }
@@ -4909,7 +4706,6 @@ function startVisualizerLoop() {
         headG.setAttribute("transform", `rotate(${headTilt.toFixed(1)} 60 36)`);
       }
 
-      // Dynamic Arms (Disco / Hip-Hop wave synced to beat)
       if (leftArm && rightArm) {
         const lElbowX = 42 + groove * 4;
         const lElbowY = 38 - oppGroove * 8 - beatPower * 6;
@@ -4924,7 +4720,6 @@ function startVisualizerLoop() {
         rightArm.setAttribute("points", `60,44 ${rElbowX.toFixed(1)},${rElbowY.toFixed(1)} ${rHandX.toFixed(1)},${rHandY.toFixed(1)}`);
       }
 
-      // Dynamic Legs (Knee bend & foot step)
       if (leftLeg && rightLeg) {
         const lKneeX = 46 - Math.abs(groove) * 5;
         const lKneeY = 83 + bounceY * 0.35;
@@ -4951,6 +4746,7 @@ function startVisualizerLoop() {
   document.addEventListener("DOMContentLoaded", () => setTimeout(setupCircleDancer, 150));
   if (document.readyState !== "loading") setTimeout(setupCircleDancer, 150);
 })();
+
 /* ==================== FORCE DEFAULT VOLUME TO 25% ON APP OPEN ==================== */
 (function forceDefaultVolume25() {
   function applyDefaultVol() {
